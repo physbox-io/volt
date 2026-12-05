@@ -30,15 +30,25 @@ export interface McuState {
   /** Last value driven onto each output, so the next slice starts from it. */
   lastPinVals: Record<string, number>;
   pwlOutputs: Record<string, PWLPoint[]>;
-  /** The compiled sketch, mid-run. `yield` hands back a sleep in ms. */
-  generator?: Generator<number, void, unknown>;
-  /** Source code that `generator` was compiled from, to detect edits. */
+  /** Source code that the live generator was compiled from, to detect edits. */
   code?: string;
-  /** Mutable holder shared with the generator's API closure across slices. */
-  ctx?: { state: McuState };
   /** A sleep that ran past the end of a slice, and how much of it was served. */
   pendingYield?: { duration: number; elapsed: number } | null;
 }
+
+interface McuRuntime {
+  /** The compiled sketch, mid-run. `yield` hands back a sleep in ms. */
+  generator?: Generator<number, void, unknown>;
+  /** Mutable holder shared with the generator's API closure across slices. */
+  ctx: { state: McuState };
+}
+
+/**
+ * Live JS execution handles (`Generator` and the circular `ctx -> state` box)
+ * stored off the node so `node.data.state` stays plain, JSON-serializable, and
+ * `structuredClone`-safe for MCP responses and PCB worker handoffs.
+ */
+const mcuRuntimes = new WeakMap<McuState, McuRuntime>();
 
 const MAX_MCU_STEPS_PER_SLICE = 100_000;
 
@@ -120,22 +130,22 @@ export function executeMcuCode(
   // function. The fields the rest of this body relies on are all filled in
   // immediately below, which is what makes the assertion good.
   const state = (initialState || {}) as McuState;
+  let runtime = mcuRuntimes.get(state);
+  if (!runtime) {
+    runtime = { ctx: { state } };
+    mcuRuntimes.set(state, runtime);
+  } else {
+    runtime.ctx.state = state;
+  }
 
   // Invalidate compiled generator if the sketch code changed
   if (state.code !== undefined && state.code !== code) {
-    state.generator = undefined;
+    runtime.generator = undefined;
     state.pendingYield = null;
   }
   state.code = code;
 
-  // Keep a stable reference container so the compiled generator always reads
-  // the current slice's state even if a caller shallow-cloned `initialState`.
-  if (!state.ctx) {
-    state.ctx = { state };
-  } else {
-    state.ctx.state = state;
-  }
-  const ctx = state.ctx;
+  const ctx = runtime.ctx;
 
   // Setup execution context inside state to share with generator closures
   state.mcuTimeMs = 0;
@@ -245,24 +255,19 @@ export function executeMcuCode(
   };
 
   // Compile the user script into a Generator Function on first run
-  if (!state.generator) {
-     const apiKeys = Object.keys(api);
+  if (!runtime.generator) {
      const rewrittenCode = rewriteSleepCalls(code);
      
      try {
-        // Pass live getters for `state` and `simLength` by reading from `api` inside the wrapper
         const wrapper = new Function(
           '__api__',
           `const { HIGH, LOW, INPUT, OUTPUT, pinMode, digitalWrite, analogWrite, digitalRead, analogRead, sleep, wait, millis, Serial } = __api__;\n` +
           `return function*() {\n` +
-          `  const state = __api__.state;\n` +
-          `  const simLength = __api__.simLength;\n` +
           `  ${rewrittenCode}\n` +
           `}`
         );
-        void apiKeys;
         const genFactory = wrapper(api);
-        state.generator = genFactory();
+        runtime.generator = genFactory();
      } catch (err) {
         console.error("MCU Compilation Error:", err);
         return { 
@@ -296,7 +301,7 @@ export function executeMcuCode(
      }
      let res;
      try {
-        res = state.generator.next();
+        res = runtime.generator!.next();
      } catch (e) {
         console.error("MCU Runtime Error:", e);
         state.logs.push("Runtime Error: " + String(e));

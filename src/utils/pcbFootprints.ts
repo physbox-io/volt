@@ -2003,6 +2003,18 @@ export function resolveFootprint(
     return fallbackFootprint(explicitPackageId, base);
   }
 
+  // Model-aware default packages for small-signal MOSFETs (e.g. 2N7000 / BS170 in TO-92, BSS84 in SOT-23)
+  // before falling back to the generic TO-220 power MOSFET default.
+  if ((type === 'nmos' || type === 'pmos') && typeof customData?.model === 'string') {
+    const modelId = customData.model.trim().toLowerCase();
+    if (modelId === '2n7000' || modelId === 'bs170') {
+      return STANDARD_FOOTPRINTS['TO-92'];
+    }
+    if (modelId === 'bss84') {
+      return STANDARD_FOOTPRINTS['SOT-23'];
+    }
+  }
+
   // Exact node-type lookup first — this is the path that matters, since node
   // types are a closed set defined by components/nodes/registry.ts.
   const mapped = DEFAULT_PACKAGE_BY_TYPE[type];

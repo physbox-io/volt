@@ -475,9 +475,13 @@ export function MicrocontrollerNode({ id, data, selected }: NodeProps<Node<McuNo
     return 'text-sky-300';
   };
 
-  const displayName = config.presetKey && config.presetKey !== 'custom'
+  const explicitLabel = typeof data?.label === 'string' ? data.label.trim() : '';
+  const presetDisplayName = config.presetKey && config.presetKey !== 'custom'
     ? (MCU_PRESETS.find(p => p.key === config.presetKey)?.name.replace(/\(.*\)/, '').trim() || 'MCU')
-    : (data?.label || 'MCU');
+    : '';
+  const displayName = (explicitLabel && explicitLabel !== 'MCU')
+    ? explicitLabel
+    : (presetDisplayName || explicitLabel || 'MCU');
 
   return (
     <div
@@ -485,8 +489,8 @@ export function MicrocontrollerNode({ id, data, selected }: NodeProps<Node<McuNo
       className={`${DEVICE_CARD_DARK} flex flex-col relative select-none ${selected ? '!border-emerald-500 shadow-lg shadow-emerald-500/20' : ''}`}
     >
       {/* Top Header */}
-      <div className="bg-gray-900 text-white text-[9px] font-bold text-center h-5 uppercase tracking-wider rounded-t border-b border-gray-800 flex items-center justify-center px-1 truncate">
-        {displayName}
+      <div className="bg-gray-900 text-white text-[9px] font-bold text-center h-5 uppercase tracking-wider rounded-t border-b border-gray-800 flex items-center justify-center px-1.5 overflow-hidden">
+        <span className="truncate max-w-full" title={displayName}>{displayName}</span>
       </div>
       <SchematicLabel placement="above" name={designator} />
 

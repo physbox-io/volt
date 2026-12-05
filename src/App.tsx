@@ -576,9 +576,23 @@ export default function App() {
   /** True while a solve is in flight, so live re-runs queue instead of piling up. */
   const simInFlightRef = useRef(false);
 
-  const runSimulation = async (nodesOverride?: Node[], customICs?: Record<string, number>) => {
+  const runSimulation = async (
+    nodesOverride?: Node[],
+    customICs?: Record<string, number>,
+    edgesOverride?: Edge[],
+    simOptions?: { simLength?: number; simResolution?: 'normal' | 'high' }
+  ) => {
     const seq = ++simSeqRef.current;
     simInFlightRef.current = true;
+    const activeEdges = edgesOverride || edges;
+    const activeSimLength =
+      typeof simOptions?.simLength === 'number' && Number.isFinite(simOptions.simLength) && simOptions.simLength > 0
+        ? simOptions.simLength
+        : simLength;
+    const activeSimResolution: 'normal' | 'high' =
+      simOptions?.simResolution === 'high' || simOptions?.simResolution === 'normal'
+        ? simOptions.simResolution
+        : simResolution;
     try {
       const baseNodes = nodesOverride || nodes;
       const currentNodes = baseNodes.map(n => n.type === 'mcu' ? { ...n, data: { ...n.data, state: undefined } } : n);
@@ -616,9 +630,9 @@ export default function App() {
       await new Promise(resolve => setTimeout(resolve, 0));
       if (seq !== simSeqRef.current) return { ok: false };
 
-      const sketches = runSketches(currentNodes, simLength);
+      const sketches = runSketches(currentNodes, activeSimLength);
       let mcuLogs = sketches.logs;
-      const firstPass = generateSpiceNetlist(currentNodes, edges, { simLength, simResolution, mcuDrives: sketches.drives, initialConditions: customICs !== undefined ? customICs : initialConditions });
+      const firstPass = generateSpiceNetlist(currentNodes, activeEdges, { simLength: activeSimLength, simResolution: activeSimResolution, mcuDrives: sketches.drives, initialConditions: customICs !== undefined ? customICs : initialConditions });
       let netlist = firstPass.netlist;
       let portToNet = firstPass.portToNet;
       let netlistPins = firstPass.pins;
@@ -656,9 +670,9 @@ export default function App() {
          // same window against the inputs pass 1 measured, so it starts the
          // sketch again rather than resuming it a whole run later.
          for (const mcu of mcuNodes) mcu.data.state = undefined;
-         const replay = runSketches(currentNodes, simLength, mcuWaveforms);
+         const replay = runSketches(currentNodes, activeSimLength, mcuWaveforms);
          mcuLogs = replay.logs;
-         const pass2 = generateSpiceNetlist(currentNodes, edges, { simLength, simResolution, mcuDrives: replay.drives, initialConditions: customICs !== undefined ? customICs : initialConditions });
+         const pass2 = generateSpiceNetlist(currentNodes, activeEdges, { simLength: activeSimLength, simResolution: activeSimResolution, mcuDrives: replay.drives, initialConditions: customICs !== undefined ? customICs : initialConditions });
          netlist = pass2.netlist;
          portToNet = pass2.portToNet;
          netlistPins = pass2.pins;
@@ -680,10 +694,37 @@ export default function App() {
         const v1G = findGraph(v1Net);
         const v2G = findGraph(v2Net) || (v1G ? { voltage_levels: new Array(v1G.voltage_levels.length).fill(0) } : null);
         
-        if (v1G && v2G) {
+        if (n.type === 'voltage' || n.type === 'acvoltage' || n.type === 'signalgen') {
+          const vBranch = findGraph(`i(v_${n.id})`);
+          if (vBranch) {
+            const curArr = vBranch.voltage_levels.map(v => Math.abs(v));
+            newNode.data = { ...newNode.data, current_array: curArr, time_points: vBranch.timestamps_ms };
+          }
+        } else if (n.type === 'inductor') {
+          const lBranch = findGraph(`i(l_${n.id})`);
+          if (lBranch) {
+            const curArr = lBranch.voltage_levels.map(v => Math.abs(v));
+            newNode.data = { ...newNode.data, current_array: curArr, time_points: lBranch.timestamps_ms };
+          }
+        } else if (n.type === 'capacitor' && v1G && v2G) {
+          const C = parseEngValue(String(n.data.label || '10u')) || 1e-5;
+          const ts = v1G.timestamps_ms;
+          const v1 = v1G.voltage_levels;
+          const v2 = v2G.voltage_levels;
+          const curArr = ts.map((_t, i) => {
+            if (ts.length < 2) return 0;
+            const i0 = i === 0 ? 0 : i - 1;
+            const i1 = i === 0 ? 1 : i;
+            const dtSec = (ts[i1] - ts[i0]) * 1e-3;
+            if (!(dtSec > 0)) return 0;
+            const dv = (v1[i1] - (v2[i1] || 0)) - (v1[i0] - (v2[i0] || 0));
+            return Math.abs(C * (dv / dtSec));
+          });
+          newNode.data = { ...newNode.data, current_array: curArr, time_points: ts };
+        } else if (v1G && v2G) {
           let R = 1000;
-          if (n.type === 'resistor' || n.type === 'inductor') {
-            R = parseEngValue(String(n.data.label || (n.type === 'resistor' ? '1k' : '100u'))) || 1000;
+          if (n.type === 'resistor') {
+            R = parseEngValue(String(n.data.label || '1k')) || 1000;
           } else if (n.type === 'switch') {
             const isOpen = n.data.isOpen !== false;
             R = isOpen ? 1e12 : 0.01; 
@@ -836,7 +877,7 @@ export default function App() {
         ...nextRatingAdvisories,
       ]);
 
-      const updatedEdges = edges.map(e => {
+      const updatedEdges = activeEdges.map(e => {
         const srcNode = updatedNodes.find(n => n.id === e.source);
         const tgtNode = updatedNodes.find(n => n.id === e.target);
         let curArr = srcNode?.data.current_array || tgtNode?.data.current_array;
@@ -864,7 +905,7 @@ export default function App() {
       setInitialConditions(nextICs);
 
       setIsSpiceRunning(false);
-      playbackTicker.start(simLength * 1000);
+      playbackTicker.start(activeSimLength * 1000);
       
       return {
         ok: true,
@@ -900,7 +941,7 @@ export default function App() {
       let currentErc: Advisory[] = [];
       try {
         const { portToNet: ptn, pins } = generateSpiceNetlist(
-          baseNodes, edges, { simLength, simResolution, analysis: { kind: 'op' } },
+          baseNodes, activeEdges, { simLength: activeSimLength, simResolution: activeSimResolution, analysis: { kind: 'op' } },
         );
         currentErc = runErc({ nodes: baseNodes, pins, portToNet: ptn, nameOf: makeNameOf(baseNodes) });
       } catch {

@@ -24,6 +24,7 @@ import {
   type PadSpec,
 } from './pcbFootprints';
 import { extractNets, isPhysical, resolveHandleToPin, type PcbNet } from './pcbNets';
+import { getEffectiveMcuConfig } from './mcuConfig';
 import { assignDesignators } from './nodeNaming';
 import { minPadGapMm, PCB_TOOL_PRESETS } from './pcbTooling';
 import { BOARD_FLIP_NOTE } from './boardLevelling';
@@ -3022,11 +3023,22 @@ function routingProblem(
   const padByPort = new Map<string, PlacedPad>();
 
   for (const comp of placed) {
-    for (const spec of comp.footprint.pads) {
+    const mcuPins = comp.type === 'mcu' ? getEffectiveMcuConfig(comp.data).pins : null;
+    for (let padIdx = 0; padIdx < comp.footprint.pads.length; padIdx++) {
+      const spec = comp.footprint.pads[padIdx];
       const { dx, dy } = padOffset(spec, comp.rotationDeg);
+      let defaultHandle = '';
+      if (mcuPins) {
+        const byNum = mcuPins.find(
+          p => p.pinNumber !== undefined && String(p.pinNumber).toLowerCase() === String(spec.pinNumber).toLowerCase()
+        );
+        const byId = byNum ?? mcuPins.find(p => p.id.toLowerCase() === String(spec.pinNumber).toLowerCase());
+        const matched = byId ?? mcuPins[padIdx];
+        if (matched) defaultHandle = matched.id;
+      }
       pads.push({
         componentId: comp.id,
-        handleId: '',
+        handleId: defaultHandle,
         pinNumber: spec.pinNumber,
         netId: null,
         x: comp.x + dx,

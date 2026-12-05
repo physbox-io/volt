@@ -405,8 +405,8 @@ export function resolveHandleToPin(
     }
   }
 
-  // 4. Generic two-terminal fallback for unknown types.
-  if (pads.length === 2) {
+  // 4. Generic two-terminal fallback for unknown types (only when the type has no canonical HANDLE_ORDER).
+  if (!order && pads.length === 2) {
     const first = ['in', 'anode', 'pos', 'a', '1', 'p1'];
     const second = ['out', 'cathode', 'neg', 'k', 'b', '2', 'p2', 'gnd'];
     const h = handle.toLowerCase();

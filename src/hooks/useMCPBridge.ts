@@ -98,6 +98,9 @@ type BridgeCommand = {
   /** Analysis and parameter sweep fields. */
   analysis?: string;
   domain?: string;
+  simLength?: number;
+  simResolution?: 'normal' | 'high';
+  maxPoints?: number;
   sourceNodeId?: string;
   outputNet?: string;
   fStart?: number;
@@ -119,7 +122,12 @@ interface BridgeProps {
   probeMode: boolean;
   advisories?: Advisory[];
   designators?: Record<string, string>;
-  runSimulation: (nodesOverride?: Node[]) => Promise<unknown>;
+  runSimulation: (
+    nodesOverride?: Node[],
+    customICs?: Record<string, number>,
+    edgesOverride?: Edge[],
+    simOptions?: { simLength?: number; simResolution?: 'normal' | 'high' }
+  ) => Promise<unknown>;
   stopSimulation: () => void;
   resetSimulation: () => void;
   runOperatingPoint?: (overrideStep?: StepOverride) => Promise<unknown>;
@@ -142,6 +150,103 @@ interface BridgeProps {
  * canvas. Drop it — the same thing Mesh does when BUILD_SCENE replaces a scene.
  * A card the agent wrote itself is left alone; only preset cards are stale.
  */
+const MCP_NODE_STRIP_KEYS = [
+  'current_array', 'time_points', 'timePoints',
+  'voltageData', 'voltageData1', 'voltageData2',
+  'segmentVoltageArrays', 'voltage_array',
+  'state', 'onPositionChange', 'onResize',
+] as const;
+
+function stripNodeDataForMcp(data: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!data) return {};
+  const out: Record<string, unknown> = { ...data };
+  for (const k of MCP_NODE_STRIP_KEYS) delete out[k];
+  return out;
+}
+
+function stripNodeForMcp(n: Node): Node {
+  return { ...n, data: stripNodeDataForMcp(n.data as Record<string, unknown> | undefined) };
+}
+
+function stripEdgeForMcp(e: Edge): Edge {
+  if (!e.data) return e;
+  const { current_array: _ca, time_points: _tp, ...rest } = e.data as Record<string, unknown>;
+  return Object.keys(rest).length > 0 ? { ...e, data: rest } : { ...e, data: undefined };
+}
+
+function downsampleArray<T>(arr: T[] | undefined, maxPoints: number): T[] | undefined {
+  if (!Array.isArray(arr) || arr.length <= maxPoints || maxPoints < 2) return arr;
+  const out: T[] = [];
+  const last = arr.length - 1;
+  for (let i = 0; i < maxPoints; i++) {
+    const idx = Math.round((i * last) / (maxPoints - 1));
+    out.push(arr[idx]);
+  }
+  return out;
+}
+
+function summarizeSimResult(simRes: unknown): Record<string, unknown> {
+  if (!simRes || typeof simRes !== 'object') return { ok: true };
+  const r = simRes as Record<string, unknown>;
+  const raw = r.rawResult as { graphs?: Array<{ timestamps_ms?: number[] }> } | undefined;
+  const firstGraph = Array.isArray(raw?.graphs) ? raw.graphs[0] : undefined;
+  const ts = firstGraph?.timestamps_ms;
+  const summary: Record<string, unknown> = {
+    ok: r.ok !== false,
+  };
+  if (r.error !== undefined) summary.error = r.error;
+  if (r.diagnosis !== undefined) summary.diagnosis = r.diagnosis;
+  if (r.portToNet !== undefined) summary.portToNet = r.portToNet;
+  if (r.advisories !== undefined) summary.advisories = r.advisories;
+  if (r.ercAdvisories !== undefined) summary.ercAdvisories = r.ercAdvisories;
+  if (r.ratingAdvisories !== undefined) summary.ratingAdvisories = r.ratingAdvisories;
+  if (r.runAdvisories !== undefined) summary.runAdvisories = r.runAdvisories;
+  if (Array.isArray(ts) && ts.length > 0) {
+    summary.sampleCount = ts.length;
+    summary.tStartMs = ts[0];
+    summary.tEndMs = ts[ts.length - 1];
+  }
+  return summary;
+}
+
+function findInvalidEdgeHandles(targetNodes: Node[], targetEdges: Edge[], builtPins?: { nodeId: string; handleId: string }[]): string[] {
+  const pins = builtPins ?? (() => {
+    try {
+      return generateSpiceNetlist(targetNodes, targetEdges, { simLength: 1, simResolution: 'normal', analysis: { kind: 'op' } }).pins;
+    } catch {
+      return [];
+    }
+  })();
+  const validByNode = new Map<string, Set<string>>();
+  for (const p of pins) {
+    let set = validByNode.get(p.nodeId);
+    if (!set) {
+      set = new Set();
+      validByNode.set(p.nodeId, set);
+    }
+    set.add(p.handleId);
+  }
+  const nodeById = new Map(targetNodes.map(n => [n.id, n]));
+  const warnings: string[] = [];
+  for (const e of targetEdges) {
+    for (const [nodeId, handle] of [
+      [e.source, e.sourceHandle],
+      [e.target, e.targetHandle],
+    ] as const) {
+      if (!handle) continue;
+      const valid = validByNode.get(nodeId);
+      if (!valid || valid.size === 0) continue;
+      if (!valid.has(handle)) {
+        const n = nodeById.get(nodeId);
+        warnings.push(
+          `Edge '${e.id}' uses unknown handle '${handle}' on ${nodeId} (${n?.type ?? 'unknown'}); valid handles are [${[...valid].join(', ')}].`
+        );
+      }
+    }
+  }
+  return warnings;
+}
+
 function clearStalePresetCard() {
   const getter = window._circuit_getNoteCards;
   const setter = window._circuit_setNoteCards;
@@ -335,7 +440,15 @@ export function useMCPBridge(props: BridgeProps) {
 
       switch (cmd) {
         case 'GET_STATE':
-          return { nodes, edges, isSimulating, selectedPreset, probeMode, advisories: advisories ?? [], designators: designators ?? {} };
+          return {
+            nodes: nodes.map(stripNodeForMcp),
+            edges: edges.map(stripEdgeForMcp),
+            isSimulating,
+            selectedPreset,
+            probeMode,
+            advisories: advisories ?? [],
+            designators: designators ?? {},
+          };
 
         case 'GET_COMPONENTS':
           return nodes.map(n => ({
@@ -343,11 +456,11 @@ export function useMCPBridge(props: BridgeProps) {
             designator: designators?.[n.id],
             type: n.type,
             position: n.position,
-            data: { ...n.data, onPositionChange: undefined, onResize: undefined },
+            data: stripNodeDataForMcp(n.data as Record<string, unknown> | undefined),
           }));
 
         case 'GET_EDGES':
-          return edges;
+          return edges.map(stripEdgeForMcp);
 
         case 'RUN_SIM': {
           if (msg.analysis === 'op' && runOperatingPoint) {
@@ -359,8 +472,11 @@ export function useMCPBridge(props: BridgeProps) {
           if (msg.analysis === 'step' || msg.analysis === 'sweep') {
             return await handle('RUN_PARAMETER_SWEEP', msg);
           }
-          const simRes = await runSimulation();
-          return simRes || { ok: true };
+          const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined)
+            ? { simLength: msg.simLength, simResolution: msg.simResolution }
+            : undefined;
+          const simRes = await runSimulation(undefined, undefined, undefined, simOpts);
+          return summarizeSimResult(simRes);
         }
 
         case 'RUN_OP':
@@ -567,28 +683,49 @@ export function useMCPBridge(props: BridgeProps) {
 
         case 'GET_WAVEFORMS':
         case 'GET_HISTORY': {
-          const nodeWaveforms = nodes.map(n => ({
-            id: n.id,
-            type: n.type,
-            label: n.data?.label,
-            voltage: n.data?.voltage,
-            voltageData: n.data?.voltageData || n.data?.voltageData1 || n.data?.voltageData2,
-            current_array: n.data?.current_array,
-            time_points: n.data?.time_points || n.data?.timePoints,
-            segmentVoltages: n.data?.segmentVoltages,
-            segmentVoltageArrays: n.data?.segmentVoltageArrays,
-            logs: n.data?.logs
-          }));
-          const edgeWaveforms = edges.map(e => ({
+          const maxPoints = Math.max(
+            2,
+            Math.min(5000, Math.round(Number(msg.maxPoints) || 500)),
+          );
+          const filterIds = Array.isArray(msg.nodeIds)
+            ? new Set(msg.nodeIds.map(String))
+            : null;
+          const filteredNodes = filterIds ? nodes.filter(n => filterIds.has(n.id)) : nodes;
+          const filteredEdges = filterIds
+            ? edges.filter(e => filterIds.has(e.source) || filterIds.has(e.target))
+            : edges;
+          const nodeWaveforms = filteredNodes.map(n => {
+            const rawVd = (n.data?.voltageData || n.data?.voltageData1 || n.data?.voltageData2) as unknown[] | undefined;
+            const rawCur = n.data?.current_array as number[] | undefined;
+            const rawTp = (n.data?.time_points || n.data?.timePoints) as number[] | undefined;
+            const rawSeg = n.data?.segmentVoltageArrays as Record<string, number[]> | undefined;
+            const segmentVoltageArrays = rawSeg
+              ? Object.fromEntries(Object.entries(rawSeg).map(([k, arr]) => [k, downsampleArray(arr, maxPoints)]))
+              : undefined;
+            return {
+              id: n.id,
+              type: n.type,
+              label: n.data?.label,
+              voltage: n.data?.voltage,
+              voltageData: downsampleArray(rawVd, maxPoints),
+              current_array: downsampleArray(rawCur, maxPoints),
+              time_points: downsampleArray(rawTp, maxPoints),
+              segmentVoltages: n.data?.segmentVoltages,
+              segmentVoltageArrays,
+              logs: n.data?.logs,
+            };
+          });
+          const edgeWaveforms = filteredEdges.map(e => ({
             id: e.id,
             source: e.source,
             target: e.target,
-            current_array: e.data?.current_array,
-            time_points: e.data?.time_points
+            current_array: downsampleArray(e.data?.current_array as number[] | undefined, maxPoints),
+            time_points: downsampleArray(e.data?.time_points as number[] | undefined, maxPoints),
           }));
           return {
+            maxPoints,
             nodes: nodeWaveforms,
-            edges: edgeWaveforms
+            edges: edgeWaveforms,
           };
         }
 
@@ -916,6 +1053,7 @@ export function useMCPBridge(props: BridgeProps) {
                 { simLength: 1, simResolution: 'normal', analysis: { kind: 'op' } },
               );
               portToNet = built.portToNet;
+              warnings.push(...findInvalidEdgeHandles(targetNodes, targetEdges, built.pins));
               ercAdvisories = runErc({
                 nodes: targetNodes,
                 pins: built.pins,
@@ -1011,14 +1149,23 @@ export function useMCPBridge(props: BridgeProps) {
           if (!Array.isArray(msg.nodes) || !Array.isArray(msg.edges)) {
             return { ok: false, error: 'nodes and edges must both be arrays' };
           }
-          setNodes(upgradeLegacyLabels(msg.nodes));
+          const upgradedNodes = upgradeLegacyLabels(msg.nodes);
+          const handleWarnings = findInvalidEdgeHandles(upgradedNodes, msg.edges);
+          setNodes(upgradedNodes);
           setEdges(msg.edges);
           clearStalePresetCard();
           if (msg.runSim !== false) {
-            const simRes = await runSimulation(msg.nodes);
-            return { ok: true, simResult: simRes || { ok: true } };
+            const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined)
+              ? { simLength: msg.simLength, simResolution: msg.simResolution }
+              : undefined;
+            const simRes = await runSimulation(upgradedNodes, undefined, msg.edges, simOpts);
+            return {
+              ok: true,
+              ...(handleWarnings.length > 0 ? { warnings: handleWarnings } : {}),
+              simResult: summarizeSimResult(simRes),
+            };
           }
-          return { ok: true };
+          return handleWarnings.length > 0 ? { ok: true, warnings: handleWarnings } : { ok: true };
         }
 
         case 'GET_NOTE_CARDS': {
