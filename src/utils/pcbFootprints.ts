@@ -295,7 +295,7 @@ const DEFAULT_PACKAGE_BY_TYPE: Record<string, string> = {
   nor: 'DIP-14',
   xor: 'DIP-14',
   not: 'DIP-14',
-  sevenseg: 'DIP-10',
+  sevenseg: 'DIP-10-W',
   // Sources and instruments become wire-out connectors.
   voltage: 'TERMINAL-2P',
   acvoltage: 'TERMINAL-2P',
@@ -338,7 +338,8 @@ const PACKAGE_CATALOG: { group: string; id: string; label: string }[] = [
   { group: 'Through-Hole (THT)', id: 'TACT-4PIN', label: '6x6mm Tactile Switch' },
   { group: 'Through-Hole (THT)', id: 'TRANSFORMER-4P', label: 'Transformer (2 Primary / 2 Secondary)' },
   { group: 'Through-Hole (THT)', id: 'DIP-8', label: 'DIP-8 IC Package' },
-  { group: 'Through-Hole (THT)', id: 'DIP-10', label: 'DIP-10 (7-Segment Display)' },
+  { group: 'Through-Hole (THT)', id: 'DIP-10', label: 'DIP-10 (0.3" narrow)' },
+  { group: 'Through-Hole (THT)', id: 'DIP-10-W', label: 'DIP-10-W (0.6" 7-Segment Display)' },
   { group: 'Through-Hole (THT)', id: 'DIP-14', label: 'DIP-14 IC Package' },
   { group: 'Through-Hole (THT)', id: 'DIP-16', label: 'DIP-16 IC Package' },
   { group: 'Through-Hole (THT)', id: 'DIP-18', label: 'DIP-18 IC Package' },
@@ -471,7 +472,7 @@ const PACKAGES_BY_TYPE: Record<string, string[]> = {
   xor: LOGIC_BODIES,
   not: LOGIC_BODIES,
   dff: LOGIC_BODIES,
-  sevenseg: ['DIP-10', 'DIP-14', 'DIP-16'],
+  sevenseg: ['DIP-10-W', 'DIP-10', 'DIP-14', 'DIP-16'],
 
   // Sources and instruments are not parts on the board — they are where the
   // bench wires on, so every option is a connector.

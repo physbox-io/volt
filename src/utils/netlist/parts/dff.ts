@@ -16,17 +16,20 @@ export const dff: PartEmitter = {
 B_D_BUF d_buf 0 V = 5 / (1 + exp(-(V(D) - 1.5) / 0.05))
 
 * Master Latch: closed when V(CLK) < 1.25V, open above 1.35V
+* Regenerative feedback (R_HOLD_M) holds static state indefinitely without RC decay
 S_M d_buf state_m 0 CLK SMOD_DFF_M
-C_M state_m 0 100p
+C_M state_m 0 10p
 R_M state_m 0 1G
+R_HOLD_M state_m_buf state_m 100k
 
 * Buffer master to slave to prevent charge sharing between C_M and C_S
 B_state_m_buf state_m_buf 0 V = 5 / (1 + exp(-(V(state_m) - 2.5) / 0.05))
 
 * Slave Latch: closed when V(CLK) > 1.75V, open below 1.65V (300mV deadband)
 S_S state_m_buf state_s CLK 0 SMOD_DFF_S
-C_S state_s 0 100p
+C_S state_s 0 10p
 R_S state_s 0 1G
+R_HOLD_S q_int state_s 100k
 
 * Smooth output drivers with finite 50 ohm output impedance
 B_Q q_int 0 V = 5 / (1 + exp(-(V(state_s) - 2.5) / 0.05))

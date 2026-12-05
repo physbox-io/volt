@@ -301,13 +301,26 @@ const HANDLE_PIN_OVERRIDE: Record<string, Record<string, string>> = {
     gnd: '15',
     vm: '16',
   },
-  // Single op-amp in a DIP-8 (pins 1, 5, 8 unused).
+  // Single op-amp in a DIP-8 (LM741: pins 1, 5, 8 unused).
   opamp: {
     in_inv: '2',
     in_non: '3',
     vee: '4',
     out: '6',
     vcc: '7',
+  },
+  // Standard 10-pin 7-segment display (5161AS / Kingbright SC56-11):
+  // bottom row 1=e, 2=d, 3=COM, 4=c, 5=dp; top row 6=b, 7=a, 8=COM, 9=f, 10=g.
+  sevenseg: {
+    e: '1',
+    d: '2',
+    common: '3',
+    c: '4',
+    dp: '5',
+    b: '6',
+    a: '7',
+    f: '9',
+    g: '10',
   },
   // 7474-style D flip-flop in a DIP-14.
   dff: {
@@ -352,7 +365,15 @@ export function resolveHandleToPin(
   // 1. Explicit override table (only when the footprint actually contains the
   //    table's pin range; e.g. an 8-pin header on a heltec_v4 falls through to
   //    HANDLE_ORDER instead of mixing override and positional pad indices).
-  const overrideTable = HANDLE_PIN_OVERRIDE[type];
+  //    Dual op-amps in DIP-8 (TL072, LM358, MCP6002, NE5532, OPA2134) use
+  //    channel A on pins 1=OUT, 2=IN-, 3=IN+, 4=VEE, 8=VCC instead of LM741's 6=OUT, 7=VCC.
+  const DUAL_OPAMP_MODELS = new Set(['tl072', 'lm358', 'mcp6002', 'ne5532', 'opa2134']);
+  const opampModel = type === 'opamp' && typeof customNodeData?.model === 'string'
+    ? customNodeData.model.trim().toLowerCase()
+    : '';
+  const overrideTable = (type === 'opamp' && DUAL_OPAMP_MODELS.has(opampModel))
+    ? { out: '1', in_inv: '2', in_non: '3', vee: '4', vcc: '8' }
+    : HANDLE_PIN_OVERRIDE[type];
   if (overrideTable) {
     const maxPin = Math.max(
       0,

@@ -26,7 +26,7 @@ export function JunctionNode({ selected }: NodeProps<Node<BaseNodeData>>) {
           cursor: crosshair;
         }
       `}</style>
-      {/* Target handle for incoming wires */}
+      {/* Bidirectional handles for incoming/outgoing wires */}
       <Handle 
         type="target" 
         position={Position.Left} 
@@ -34,7 +34,20 @@ export function JunctionNode({ selected }: NodeProps<Node<BaseNodeData>>) {
         style={{ width: 0, height: 0, minWidth: 0, minHeight: 0, border: 0, background: 'transparent' }}
         className="junction-handle -translate-x-1/2 -translate-y-1/2 !left-1/2 !top-1/2" 
       />
-      {/* Source handle for outgoing wires */}
+      <Handle 
+        type="source" 
+        position={Position.Left} 
+        id="in" 
+        style={{ width: 0, height: 0, minWidth: 0, minHeight: 0, border: 0, background: 'transparent' }}
+        className="junction-handle -translate-x-1/2 -translate-y-1/2 !left-1/2 !top-1/2" 
+      />
+      <Handle 
+        type="target" 
+        position={Position.Left} 
+        id="out" 
+        style={{ width: 0, height: 0, minWidth: 0, minHeight: 0, border: 0, background: 'transparent' }}
+        className="junction-handle -translate-x-1/2 -translate-y-1/2 !left-1/2 !top-1/2" 
+      />
       <Handle 
         type="source" 
         position={Position.Left} 

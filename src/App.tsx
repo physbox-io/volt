@@ -617,7 +617,11 @@ export default function App() {
         if (!startHil(heltecNode)) {
           setIsSpiceRunning(false);
           setIsSimulating(false);
-          return { ok: false };
+          return {
+            ok: false,
+            error: 'HIL_START_FAILED',
+            diagnosis: { title: 'Hardware-in-the-Loop did not start', detail: 'Could not start the HIL session for the Heltec board.' },
+          };
         }
         return { ok: true };
       }
@@ -628,7 +632,13 @@ export default function App() {
       setRunAdvisories([]);
       // Yield one frame so React paints the "SPICE Simulating" notice without adding 50ms latency.
       await new Promise(resolve => setTimeout(resolve, 0));
-      if (seq !== simSeqRef.current) return { ok: false };
+      if (seq !== simSeqRef.current) {
+        return {
+          ok: false,
+          error: 'SUPERSEDED',
+          diagnosis: { title: 'Simulation superseded', detail: 'A newer simulation run or circuit edit started before this solve began.' },
+        };
+      }
 
       const sketches = runSketches(currentNodes, activeSimLength);
       let mcuLogs = sketches.logs;
@@ -644,7 +654,13 @@ export default function App() {
       });
 
       const firstRun = await runSimInWorker(netlist);
-      if (seq !== simSeqRef.current) return { ok: false };
+      if (seq !== simSeqRef.current) {
+        return {
+          ok: false,
+          error: 'SUPERSEDED',
+          diagnosis: { title: 'Simulation superseded', detail: 'A newer simulation run or circuit edit started before this solve began.' },
+        };
+      }
       let result = firstRun.result;
       let runMessages = firstRun.messages;
 
@@ -677,7 +693,13 @@ export default function App() {
          portToNet = pass2.portToNet;
          netlistPins = pass2.pins;
          const secondRun = await runSimInWorker(netlist);
-         if (seq !== simSeqRef.current) return { ok: false };
+         if (seq !== simSeqRef.current) {
+        return {
+          ok: false,
+          error: 'SUPERSEDED',
+          diagnosis: { title: 'Simulation superseded', detail: 'A newer simulation run or circuit edit started before this solve began.' },
+        };
+      }
          result = secondRun.result;
          runMessages = secondRun.messages;
       }
@@ -721,14 +743,60 @@ export default function App() {
             return Math.abs(C * (dv / dtSec));
           });
           newNode.data = { ...newNode.data, current_array: curArr, time_points: ts };
-        } else if (v1G && v2G) {
+        } else if (n.type === 'fuse' && v1G && v2G) {
+          const gGraph = findGraph(`int_${n.id}_g`);
+          const curArr = v1G.voltage_levels.map((v, i) => {
+            const dv = Math.abs(v - (v2G.voltage_levels[i] || 0));
+            const g = gGraph ? Math.max(0, gGraph.voltage_levels[i] ?? 0) : (1 / 0.05);
+            return dv * g;
+          });
+          newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
+        } else if (n.type === 'diode' && v1G && v2G) {
+          const vf = Number(n.data.v_drop);
+          const vDrop = Number.isFinite(vf) && vf > 0 ? vf : 0.7;
+          const curArr = v1G.voltage_levels.map((v, i) => {
+            const dv = v - (v2G.voltage_levels[i] || 0);
+            return dv > vDrop * 0.5 ? Math.max(0, (dv - vDrop * 0.5) / 100) : 0;
+          });
+          newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
+        } else if (n.type === 'zener' && v1G && v2G) {
+          const rawVz = Number(n.data.zenerVoltage);
+          const vz = (Number.isFinite(rawVz) && rawVz > 0 ? rawVz : parseEngValue(String(n.data.label || '5.1V'))) || 5.1;
+          const curArr = v1G.voltage_levels.map((v, i) => {
+            const dv = v - (v2G.voltage_levels[i] || 0);
+            if (dv > 0.35) return (dv - 0.35) / 100;
+            if (-dv > vz * 0.9) return (-dv - vz * 0.9) / 100;
+            return 0;
+          });
+          newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
+        } else if (n.type === 'multimeter') {
+          if (n.data.mode === 'current') {
+            const currentGraph = findGraph(`i(v_ammeter_${n.id})`);
+            if (currentGraph) {
+              newNode.data = {
+                ...newNode.data,
+                current_array: currentGraph.voltage_levels.map(v => Math.abs(v)),
+                time_points: currentGraph.timestamps_ms,
+              };
+            }
+          } else if (v1G && v2G) {
+            // Voltage mode has a 1G shunt — report real ~nA current, not V / 1k.
+            const curArr = v1G.voltage_levels.map((v, i) => Math.abs(v - (v2G.voltage_levels[i] || 0)) / 1e9);
+            newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
+          }
+        } else if (
+          v1G && v2G &&
+          n.type !== 'netlabel' && n.type !== 'powerrail' && n.type !== 'ground' &&
+          n.type !== 'mountinghole' && n.type !== 'via' && n.type !== 'pinheader' &&
+          n.type !== 'cutout' && n.type !== 'scope' && n.type !== 'sevenseg'
+        ) {
           let R = 1000;
           if (n.type === 'resistor') {
             R = parseEngValue(String(n.data.label || '1k')) || 1000;
           } else if (n.type === 'switch') {
             const isOpen = n.data.isOpen !== false;
             R = isOpen ? 1e12 : 0.01; 
-          } else if (n.type === 'led' || n.type === 'diode') {
+          } else if (n.type === 'led') {
             R = 100;
           } else if (n.type === 'npn' || n.type === 'pnp') {
             R = 50;
@@ -758,6 +826,16 @@ export default function App() {
             newNode.data = { ...newNode.data, brightness, isExploded, current_array: curArray, time_points: anodeGraph.timestamps_ms };
           }
         } else if (n.type === 'multimeter') {
+          const calcRms = (arr: number[] | null): number => {
+            if (!arr || arr.length === 0) return 0;
+            let sum = 0;
+            let count = 0;
+            for (let i = 0; i < arr.length; i++) {
+              const v = arr[i];
+              if (typeof v === 'number' && !isNaN(v)) { sum += v * v; count++; }
+            }
+            return count > 0 ? Math.sqrt(sum / count) : 0;
+          };
           if (n.data.mode === 'current') {
             const currentGraph = findGraph(`i(v_ammeter_${n.id})`);
             const valCurrent = currentGraph ? currentGraph.voltage_levels[currentGraph.voltage_levels.length - 1] : 0;
@@ -765,7 +843,7 @@ export default function App() {
             const cArr = currentGraph ? currentGraph.voltage_levels : null;
             newNode.data = {
               ...newNode.data,
-              voltage: valCurrent,
+              voltage: n.data.isRms && cArr ? calcRms(cArr) : valCurrent,
               voltage_array: cArr,
               time_points: timePoints
             };
@@ -780,7 +858,7 @@ export default function App() {
               : (vPos ? vPos.voltage_levels : (vNeg ? vNeg.voltage_levels.map(v => -v) : null));
             newNode.data = { 
               ...newNode.data, 
-              voltage: valPos - valNeg,
+              voltage: n.data.isRms && vArr ? calcRms(vArr) : (valPos - valNeg),
               voltage_array: vArr,
               time_points: timePoints
             };
@@ -921,7 +999,11 @@ export default function App() {
       
     } catch (e) {
       if (seq !== simSeqRef.current) {
-        return { ok: false };
+        return {
+          ok: false,
+          error: 'SUPERSEDED',
+          diagnosis: { title: 'Simulation superseded', detail: 'A newer simulation run or circuit edit started before this solve finished.' },
+        };
       }
       console.error("Simulation failed:", e);
       setIsSpiceRunning(false);

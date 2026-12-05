@@ -173,7 +173,7 @@ export const LEDNode = memo(function LEDNode({ id, data, selected }: NodeProps<N
       }
       
       if (glowRef.current) {
-        glowRef.current.style.opacity = (0.3 + (brightness * 0.7)).toString();
+        glowRef.current.style.opacity = brightness > 0 ? (0.3 + (brightness * 0.7)).toString() : '0';
         glowRef.current.style.boxShadow = brightness > 0 ? `0 0 ${10 + brightness * 20}px ${color}` : 'none';
       }
       if (textRef.current) {
@@ -187,7 +187,7 @@ export const LEDNode = memo(function LEDNode({ id, data, selected }: NodeProps<N
   // static fallback
   const staticBrightness = typeof data.brightness === 'number' ? data.brightness : 0;
   const glowShadow = staticBrightness > 0 && !isExploded ? `0 0 ${10 + staticBrightness * 20}px ${color}` : 'none';
-  const opacity = isExploded ? 0 : 0.3 + (staticBrightness * 0.7);
+  const opacity = isExploded || staticBrightness <= 0 ? 0 : 0.3 + (staticBrightness * 0.7);
 
   return (
     <div className={`schematic-node flex items-center justify-center relative select-none w-[32px] h-[32px]`}>

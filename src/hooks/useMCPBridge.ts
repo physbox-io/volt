@@ -185,6 +185,50 @@ function downsampleArray<T>(arr: T[] | undefined, maxPoints: number): T[] | unde
   return out;
 }
 
+/**
+ * Pick sample indices uniformly spaced in time (rather than by array index).
+ * Adaptive SPICE timesteps cluster heavily at switching edges, so index-based
+ * decimation skips entire cycles on PWM/oscillator waveforms.
+ */
+export function pickUniformTimeIndices(timePoints: number[] | undefined, maxPoints: number): number[] | null {
+  if (!Array.isArray(timePoints) || timePoints.length <= maxPoints || maxPoints < 2) return null;
+  const t0 = timePoints[0];
+  const tEnd = timePoints[timePoints.length - 1];
+  if (!Number.isFinite(t0) || !Number.isFinite(tEnd) || tEnd <= t0) return null;
+
+  const indices: number[] = [];
+  let j = 0;
+  const last = timePoints.length - 1;
+  for (let i = 0; i < maxPoints; i++) {
+    const target = t0 + (i * (tEnd - t0)) / (maxPoints - 1);
+    while (j < last && timePoints[j] < target) j++;
+    if (j > 0 && Math.abs(timePoints[j - 1] - target) <= Math.abs(timePoints[j] - target)) {
+      indices.push(j - 1);
+    } else {
+      indices.push(j);
+    }
+  }
+  return indices;
+}
+
+function sampleByIndices<T>(arr: T[] | undefined, indices: number[] | null, maxPoints: number): T[] | undefined {
+  if (!Array.isArray(arr)) return arr;
+  if (!indices) return downsampleArray(arr, maxPoints);
+  if (arr.length <= maxPoints) return arr;
+  return indices.map(idx => arr[Math.min(idx, arr.length - 1)]);
+}
+
+function downsamplePwl(arr: unknown[] | undefined, maxPoints: number): unknown[] | undefined {
+  if (!Array.isArray(arr) || arr.length <= maxPoints || maxPoints < 2) return arr;
+  const first = arr[0] as { t?: number } | undefined;
+  if (first && typeof first === 'object' && typeof first.t === 'number') {
+    const ts = (arr as Array<{ t: number }>).map(p => p.t);
+    const indices = pickUniformTimeIndices(ts, maxPoints);
+    if (indices) return indices.map(idx => arr[idx]);
+  }
+  return downsampleArray(arr, maxPoints);
+}
+
 function summarizeSimResult(simRes: unknown): Record<string, unknown> {
   if (!simRes || typeof simRes !== 'object') return { ok: true };
   const r = simRes as Record<string, unknown>;
@@ -475,7 +519,7 @@ export function useMCPBridge(props: BridgeProps) {
           const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined)
             ? { simLength: msg.simLength, simResolution: msg.simResolution }
             : undefined;
-          const simRes = await runSimulation(undefined, undefined, undefined, simOpts);
+          const simRes = await runSimulation(p.current.nodes, undefined, p.current.edges, simOpts);
           return summarizeSimResult(simRes);
         }
 
@@ -695,33 +739,40 @@ export function useMCPBridge(props: BridgeProps) {
             ? edges.filter(e => filterIds.has(e.source) || filterIds.has(e.target))
             : edges;
           const nodeWaveforms = filteredNodes.map(n => {
-            const rawVd = (n.data?.voltageData || n.data?.voltageData1 || n.data?.voltageData2) as unknown[] | undefined;
+            const rawVd = (n.data?.voltageData || n.data?.voltageData1) as unknown[] | undefined;
+            const rawVd2 = n.data?.voltageData2 as unknown[] | undefined;
             const rawCur = n.data?.current_array as number[] | undefined;
             const rawTp = (n.data?.time_points || n.data?.timePoints) as number[] | undefined;
+            const timeIdx = pickUniformTimeIndices(rawTp, maxPoints);
             const rawSeg = n.data?.segmentVoltageArrays as Record<string, number[]> | undefined;
             const segmentVoltageArrays = rawSeg
-              ? Object.fromEntries(Object.entries(rawSeg).map(([k, arr]) => [k, downsampleArray(arr, maxPoints)]))
+              ? Object.fromEntries(Object.entries(rawSeg).map(([k, arr]) => [k, sampleByIndices(arr, timeIdx, maxPoints)]))
               : undefined;
             return {
               id: n.id,
               type: n.type,
               label: n.data?.label,
               voltage: n.data?.voltage,
-              voltageData: downsampleArray(rawVd, maxPoints),
-              current_array: downsampleArray(rawCur, maxPoints),
-              time_points: downsampleArray(rawTp, maxPoints),
+              voltageData: downsamplePwl(rawVd, maxPoints),
+              ...(rawVd2 && rawVd2.length > 0 ? { voltageData2: downsamplePwl(rawVd2, maxPoints) } : {}),
+              current_array: sampleByIndices(rawCur, timeIdx, maxPoints),
+              time_points: sampleByIndices(rawTp, timeIdx, maxPoints),
               segmentVoltages: n.data?.segmentVoltages,
               segmentVoltageArrays,
               logs: n.data?.logs,
             };
           });
-          const edgeWaveforms = filteredEdges.map(e => ({
-            id: e.id,
-            source: e.source,
-            target: e.target,
-            current_array: downsampleArray(e.data?.current_array as number[] | undefined, maxPoints),
-            time_points: downsampleArray(e.data?.time_points as number[] | undefined, maxPoints),
-          }));
+          const edgeWaveforms = filteredEdges.map(e => {
+            const rawTp = e.data?.time_points as number[] | undefined;
+            const timeIdx = pickUniformTimeIndices(rawTp, maxPoints);
+            return {
+              id: e.id,
+              source: e.source,
+              target: e.target,
+              current_array: sampleByIndices(e.data?.current_array as number[] | undefined, timeIdx, maxPoints),
+              time_points: sampleByIndices(rawTp, timeIdx, maxPoints),
+            };
+          });
           return {
             maxPoints,
             nodes: nodeWaveforms,
@@ -733,11 +784,14 @@ export function useMCPBridge(props: BridgeProps) {
           setProbeMode(!probeMode);
           return { ok: true, probeMode: !probeMode };
 
-        case 'SET_NODES':
+        case 'SET_NODES': {
           if (!Array.isArray(msg.nodes)) return { ok: false, error: 'nodes must be array' };
-          setNodes(upgradeLegacyLabels(msg.nodes));
+          const nextNodes = upgradeLegacyLabels(msg.nodes);
+          p.current = { ...p.current, nodes: nextNodes };
+          setNodes(nextNodes);
           clearStalePresetCard();
           return { ok: true };
+        }
 
         /*
           One component, changed in place.
@@ -770,7 +824,7 @@ export function useMCPBridge(props: BridgeProps) {
           }
 
           const { data: dataUpdates, ...nodeUpdates } = updates as Record<string, unknown>;
-          setNodes(nds => nds.map(n =>
+          const applyUpdate = (nds: Node[]) => nds.map(n =>
             n.id === id
               ? {
                   ...n,
@@ -780,7 +834,11 @@ export function useMCPBridge(props: BridgeProps) {
                     : n.data,
                 }
               : n
-          ));
+          );
+          // Keep p.current.nodes synchronously up to date so concurrent
+          // UPDATE_COMPONENT / RUN_SIM / GET_STATE calls never race on a stale render.
+          p.current = { ...p.current, nodes: applyUpdate(p.current.nodes) };
+          setNodes(applyUpdate);
           return { ok: true, id };
         }
 
@@ -953,14 +1011,22 @@ export function useMCPBridge(props: BridgeProps) {
             .filter(e => doomed.has(e.source) || doomed.has(e.target))
             .map(e => e.id);
 
-          setNodes(nds => nds.filter(n => !doomed.has(n.id)));
-          setEdges(eds => eds.filter(e => !doomed.has(e.source) && !doomed.has(e.target)));
+          const applyDeleteNodes = (nds: Node[]) => nds.filter(n => !doomed.has(n.id));
+          const applyDeleteEdges = (eds: Edge[]) => eds.filter(e => !doomed.has(e.source) && !doomed.has(e.target));
+          p.current = {
+            ...p.current,
+            nodes: applyDeleteNodes(p.current.nodes),
+            edges: applyDeleteEdges(p.current.edges),
+          };
+          setNodes(applyDeleteNodes);
+          setEdges(applyDeleteEdges);
           clearStalePresetCard();
           return { ok: true, deleted: ids, removedEdges };
         }
 
         case 'SET_EDGES':
           if (!Array.isArray(msg.edges)) return { ok: false, error: 'edges must be array' };
+          p.current = { ...p.current, edges: msg.edges };
           setEdges(msg.edges);
           return { ok: true };
 
@@ -1151,6 +1217,7 @@ export function useMCPBridge(props: BridgeProps) {
           }
           const upgradedNodes = upgradeLegacyLabels(msg.nodes);
           const handleWarnings = findInvalidEdgeHandles(upgradedNodes, msg.edges);
+          p.current = { ...p.current, nodes: upgradedNodes, edges: msg.edges };
           setNodes(upgradedNodes);
           setEdges(msg.edges);
           clearStalePresetCard();
@@ -1158,7 +1225,9 @@ export function useMCPBridge(props: BridgeProps) {
             const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined)
               ? { simLength: msg.simLength, simResolution: msg.simResolution }
               : undefined;
-            const simRes = await runSimulation(upgradedNodes, undefined, msg.edges, simOpts);
+            // Pass empty initial conditions ({}) so stale .ic state from the
+            // previous circuit cannot leak into newly assigned net numbers.
+            const simRes = await runSimulation(upgradedNodes, {}, msg.edges, simOpts);
             return {
               ok: true,
               ...(handleWarnings.length > 0 ? { warnings: handleWarnings } : {}),

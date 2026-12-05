@@ -160,7 +160,10 @@ export function NmosNode({ id, data, selected }: NodeProps<Node<MosfetNodeData>>
   return (
     <div className="schematic-node w-[48px] h-[48px] flex items-center justify-center relative select-none">
       <Handle type="target" position={Position.Top} id="d" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '75%' }} />
+      <Handle type="source" position={Position.Top} id="d" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '75%' }} />
       <Handle type="target" position={Position.Left} id="g" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '50%' }} />
+      <Handle type="source" position={Position.Left} id="g" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '50%' }} />
+      <Handle type="target" position={Position.Bottom} id="s" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '75%' }} />
       <Handle type="source" position={Position.Bottom} id="s" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '75%' }} />
       
       <svg 

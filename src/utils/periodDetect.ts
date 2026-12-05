@@ -46,9 +46,49 @@ export function detectPeriod(points: { t: number; v: number }[]): PeriodEstimate
   const span = points[points.length - 1].t - points[0].t;
   if (span <= 0) return null;
 
+  // If the capture spans many cycles (e.g. a 1 kHz sine in a 1000 ms run),
+  // resampling the entire window to 512 points would alias below Nyquist.
+  // Detect high-cycle-count traces via hysteresis upward crossings and zoom
+  // into a steady-state ~10-cycle sub-window before running autocorrelation.
+  let windowPoints = points;
+  if (points.length > 512) {
+    let minV = Infinity;
+    let maxV = -Infinity;
+    for (let i = 0; i < points.length; i++) {
+      const v = points[i].v;
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+    const range = maxV - minV;
+    if (range > 1e-6) {
+      const mid = (minV + maxV) * 0.5;
+      const hi = mid + range * 0.05;
+      const lo = mid - range * 0.05;
+      const crossings: number[] = [];
+      let armed = points[0].v < lo;
+      for (let i = 1; i < points.length; i++) {
+        const v = points[i].v;
+        if (!armed && v < lo) {
+          armed = true;
+        } else if (armed && v > hi) {
+          crossings.push(i);
+          armed = false;
+        }
+      }
+      if (crossings.length >= 20) {
+        const startC = Math.floor(crossings.length * 0.5);
+        const endC = Math.min(crossings.length - 1, startC + 12);
+        const sub = points.slice(crossings[startC], crossings[endC] + 1);
+        if (sub.length >= 32 && sub[sub.length - 1].t > sub[0].t) {
+          windowPoints = sub;
+        }
+      }
+    }
+  }
+
   // Uniform grid, capped for perf; direct-sum autocorrelation is O(N * maxLag).
-  const numSamples = Math.min(points.length, 512);
-  const { dt, samples } = resampleUniform(points, numSamples);
+  const numSamples = Math.min(windowPoints.length, 512);
+  const { dt, samples } = resampleUniform(windowPoints, numSamples);
   const n = samples.length;
 
   const mean = samples.reduce((s, v) => s + v, 0) / n;

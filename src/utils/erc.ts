@@ -51,8 +51,17 @@ const PIN_LABELS: Record<string, string> = {
 export function pinLabel(nodeType: string, handleId: string): string {
   const boxPin = pinBoxPart(nodeType)?.pins.find(p => p.id === handleId);
   if (boxPin?.label) return `${boxPin.label} pin`;
-  const known = PIN_LABELS[handleId.toLowerCase()];
-  if (known) return known;
+  const lower = handleId.toLowerCase();
+  if (nodeType === 'dff') {
+    const names: Record<string, string> = {
+      d: 'D input', clk: 'clock input', q: 'Q output', qbar: 'Q̅ output',
+    };
+    if (names[lower]) return names[lower];
+  }
+  if (nodeType === 'sevenseg') {
+    if (lower === 'common') return 'common pin';
+    if (/^[a-g]$/.test(lower)) return `segment ${lower}`;
+  }
   if (nodeType === 'timer555') {
     const names: Record<string, string> = {
       '1': 'GND (pin 1)', '2': 'TRIG (pin 2)', '3': 'OUT (pin 3)', '4': 'RESET (pin 4)',
@@ -60,6 +69,8 @@ export function pinLabel(nodeType: string, handleId: string): string {
     };
     if (names[handleId]) return names[handleId];
   }
+  const known = PIN_LABELS[lower];
+  if (known) return known;
   if (handleId === 'in') return 'input';
   if (handleId === 'out') return 'output';
   if (handleId === 'pos') return '+ terminal';

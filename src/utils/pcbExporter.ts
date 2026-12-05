@@ -2836,6 +2836,24 @@ function finishLayout(
     }
   }
 
+  // Warn when DIP-14 logic ICs (74xx/40xx) have no power/ground nets wired to pins 14/7.
+  const LOGIC_DIP14_TYPES = new Set(['dff', 'and', 'or', 'nand', 'nor', 'xor', 'not']);
+  const unpoweredLogicIcs: string[] = [];
+  for (const comp of result.components) {
+    if (!LOGIC_DIP14_TYPES.has(comp.type) || !comp.footprint.packageId.startsWith('DIP-14')) continue;
+    const compPads = result.pads.filter(p => p.componentId === comp.id);
+    const pin7 = compPads.find(p => String(p.pinNumber) === '7');
+    const pin14 = compPads.find(p => String(p.pinNumber) === '14');
+    if ((pin7 && !pin7.netId) || (pin14 && !pin14.netId)) {
+      unpoweredLogicIcs.push(comp.name);
+    }
+  }
+  if (unpoweredLogicIcs.length > 0) {
+    result.warnings.push(
+      `Logic IC(s) ${unpoweredLogicIcs.join(', ')} use DIP-14 footprints with unconnected power/ground pins (pin 14 VCC, pin 7 GND). Wire VCC and GND rails to the IC supply pins before fabricating.`
+    );
+  }
+
   result.svg = renderPcbSvg(result, copperByNet, options, 'copper');
   result.svgComponentSide = renderPcbSvg(result, copperByNet, options, 'component');
   if (isTwoLayer) {
@@ -3643,6 +3661,23 @@ export function renderPcbSvg(
     svg += `    <text x="${px(pad.x).toFixed(3)}" y="${(py(pad.y) + 0.32).toFixed(3)}">${n}</text>\n`;
   }
   svg += `  </g>\n`;
+
+  // Unrouted connections (ratsnest airwires) so incomplete routing is immediately visible in previews.
+  if (result.unrouted && result.unrouted.length > 0) {
+    const padByPort = new Map<string, PlacedPad>();
+    for (const pad of result.pads) {
+      if (pad.handleId) padByPort.set(`${pad.componentId}-${pad.handleId}`, pad);
+      padByPort.set(`${pad.componentId}-${pad.pinNumber}`, pad);
+    }
+    svg += `  <g class="pcb-ratsnest" stroke="#ff2e63" stroke-width="0.25" stroke-dasharray="0.9,0.6" stroke-linecap="round" opacity="0.9">\n`;
+    for (const u of result.unrouted) {
+      const a = padByPort.get(u.from);
+      const b = padByPort.get(u.to);
+      if (!a || !b) continue;
+      svg += `    <line x1="${px(a.x).toFixed(3)}" y1="${py(a.y).toFixed(3)}" x2="${px(b.x).toFixed(3)}" y2="${py(b.y).toFixed(3)}" />\n`;
+    }
+    svg += `  </g>\n`;
+  }
 
   // Cutouts: milled clean through, so show them as holes in the substrate.
   for (const cut of result.cutouts) {

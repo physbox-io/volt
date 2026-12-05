@@ -26,7 +26,12 @@ const ACTIVE_TYPES = new Set([
 ]);
 
 /** The handles those parts drive out of. */
-const DRIVING_HANDLES = new Set(['out', 'q', 'qbar', 'c', 'd', '3']);
+const DRIVING_HANDLES = new Set(['out', 'q', 'qbar', 'c', '3']);
+
+function isDrivingHandle(nodeType: string, handleId: string): boolean {
+  if (DRIVING_HANDLES.has(handleId)) return true;
+  return handleId === 'd' && (nodeType === 'nmos' || nodeType === 'pmos');
+}
 
 /**
  * How good a pin's name is for the node it sits on.
@@ -38,7 +43,7 @@ const DRIVING_HANDLES = new Set(['out', 'q', 'qbar', 'c', 'd', '3']);
  */
 function labelRank(nodeType: string, handleId: string): number {
   if (INSTRUMENT_TYPES.has(nodeType)) return 3;
-  if (ACTIVE_TYPES.has(nodeType) && DRIVING_HANDLES.has(handleId)) return 0;
+  if (ACTIVE_TYPES.has(nodeType) && isDrivingHandle(nodeType, handleId)) return 0;
   if (handleId === 'out') return 1;
   return 2;
 }
