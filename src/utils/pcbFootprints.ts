@@ -512,7 +512,7 @@ const DEFAULT_PACKAGE_BY_TYPE: Record<string, string> = {
   njf: 'TO-92',
   pjf: 'TO-92',
   tline: 'HEADER-1x04',
-  rf_mixer: 'SOIC-8',
+  rf_mixer: 'DIP-8',
 };
 
 // ---------------------------------------------------------------------------
@@ -707,7 +707,7 @@ const PACKAGES_BY_TYPE: Record<string, string[]> = {
   njf: ['TO-92', 'SOT-23'],
   pjf: ['TO-92', 'SOT-23'],
   tline: ['HEADER-1x04', 'HEADER-2x02'],
-  rf_mixer: ['SOIC-8', 'DIP-8'],
+  rf_mixer: ['DIP-8', 'SOIC-8'],
 };
 
 /**
