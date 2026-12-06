@@ -84,3 +84,49 @@ describe('routeOrthogonal', () => {
     expect(pts[pts.length - 1].y, `path: ${path}`).toBeCloseTo(160 + off, 3);
   });
 });
+
+describe('schematic routing audit regressions', () => {
+  it('never fires a horizontal straight-shot backwards out of a facing-away pin', () => {
+    const nodes = [
+      { id: 'a', type: 'resistor', position: { x: 260, y: 100 }, data: {}, measured: { width: 40, height: 24 } },
+      { id: 'b', type: 'resistor', position: { x: 100, y: 100 }, data: {}, measured: { width: 40, height: 24 } },
+    ];
+    // Source pin faces right (x=300), target pin faces left (x=100) — must exit rightward, not backwards through 'a'
+    const path = getSchematicPath({
+      sourceX: 300, sourceY: 112, sourcePosition: 'right',
+      targetX: 100, targetY: 112, targetPosition: 'left',
+      nodes, sourceId: 'a', targetId: 'b',
+    });
+    const pts = pointsOf(path ?? '');
+    expect(pts.length).toBeGreaterThan(2);
+    expect(pts[1].x).toBeGreaterThanOrEqual(300);
+  });
+
+  it('shifts a different-net wire to an adjacent lane instead of overlapping collinearly', () => {
+    const nodes = [
+      { id: 'a', type: 'resistor', position: { x: 100, y: 100 }, data: {}, measured: { width: 40, height: 24 } },
+      { id: 'b', type: 'resistor', position: { x: 300, y: 100 }, data: {}, measured: { width: 40, height: 24 } },
+      { id: 'c', type: 'resistor', position: { x: 100, y: 140 }, data: {}, measured: { width: 40, height: 24 } },
+      { id: 'd', type: 'resistor', position: { x: 300, y: 140 }, data: {}, measured: { width: 40, height: 24 } },
+    ];
+    const allEdges = [
+      { id: 'e1', source: 'a', target: 'b', sourceHandle: 'out', targetHandle: 'in' },
+      { id: 'e2', source: 'c', target: 'd', sourceHandle: 'out', targetHandle: 'in' },
+    ];
+    // Pretend e1 already took a vertical drop at x=200 from y=112 to y=180
+    const otherEdgesPaths = {
+      e1: [{ x: 140, y: 112 }, { x: 200, y: 112 }, { x: 200, y: 180 }, { x: 300, y: 180 }],
+    };
+    // Route e2 from (140, 152) to (200, 180) — should not ride on x=200 collinearly for the whole span
+    const path = getSchematicPath({
+      sourceX: 140, sourceY: 152, sourcePosition: 'right',
+      targetX: 300, targetY: 152, targetPosition: 'left',
+      nodes, allEdges, edgeId: 'e2', sourceId: 'c', targetId: 'd',
+      otherEdgesPaths,
+    });
+    const pts = pointsOf(path ?? '');
+    expect(pts.length).toBeGreaterThanOrEqual(2);
+    // Clean straight crossing at y=152 (only crosses e1 at one point, zero collinear overlap)
+    expect(pts.every(p => Math.abs(p.y - 152) < 0.1)).toBe(true);
+  });
+});

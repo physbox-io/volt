@@ -192,8 +192,20 @@ export function getHandlesForNode(node: Node): string[] {
   if (node.type === 'npn' || node.type === 'pnp') {
     return ['c', 'b', 'e'];
   }
-  if (node.type === 'nmos' || node.type === 'pmos') {
+  if (node.type === 'nmos' || node.type === 'pmos' || node.type === 'njf' || node.type === 'pjf') {
     return ['d', 'g', 's'];
+  }
+  if (node.type === 'rf_source') {
+    return ['out', 'gnd', 'mod_in'];
+  }
+  if (node.type === 'antenna_tx') {
+    return ['in', 'gnd'];
+  }
+  if (node.type === 'rf_mixer') {
+    return ['rf_in', 'lo_in', 'if_out', 'gnd'];
+  }
+  if (node.type === 'tline') {
+    return ['in', 'out', 'gnd_in', 'gnd_out'];
   }
   if (node.type === 'potentiometer') {
     return ['in', 'out', 'wiper'];
@@ -216,7 +228,7 @@ export function getHandlesForNode(node: Node): string[] {
   if (node.type === 'not') {
     return ['in1', 'out'];
   }
-  if (node.type === 'led' || node.type === 'diode' || node.type === 'zener') {
+  if (node.type === 'led' || node.type === 'diode' || node.type === 'zener' || node.type === 'varactor') {
     return ['anode', 'cathode'];
   }
   if (node.type === 'scope') {
@@ -322,18 +334,51 @@ export function getHandleCoord(node: Node, handleId: string): { x: number; y: nu
     if (handleId === 'vee') return { x: x + w * 0.5, y: y + h };
   }
 
-  // BJTs (NPN, PNP)
-  if (node.type === 'npn' || node.type === 'pnp') {
+  // BJTs (NPN: C top, E bottom; PNP: E top, C bottom)
+  if (node.type === 'npn') {
     if (handleId === 'c') return { x: x + w * 0.75, y };
     if (handleId === 'b') return { x, y: y + h * 0.5 };
     if (handleId === 'e') return { x: x + w * 0.75, y: y + h };
   }
+  if (node.type === 'pnp') {
+    if (handleId === 'e') return { x: x + w * 0.75, y };
+    if (handleId === 'b') return { x, y: y + h * 0.5 };
+    if (handleId === 'c') return { x: x + w * 0.75, y: y + h };
+  }
 
-  // MOSFETs (NMOS, PMOS)
+  // MOSFETs & JFETs (NMOS, PMOS, NJF, PJF)
   if (node.type === 'nmos' || node.type === 'pmos') {
     if (handleId === 'd') return { x: x + w * 0.75, y };
     if (handleId === 'g') return { x, y: y + h * 0.5 };
     if (handleId === 's') return { x: x + w * 0.75, y: y + h };
+  }
+  if (node.type === 'njf' || node.type === 'pjf') {
+    if (handleId === 'd') return { x: x + 32, y };
+    if (handleId === 'g') return { x, y: y + h * 0.5 };
+    if (handleId === 's') return { x: x + 32, y: y + h };
+  }
+
+  // RF & Radio components
+  if (node.type === 'rf_source') {
+    if (handleId === 'out') return { x: x + w, y: y + h * 0.5 };
+    if (handleId === 'gnd') return { x: x + w * 0.5, y: y + h };
+    if (handleId === 'mod_in') return { x, y: y + h * 0.5 };
+  }
+  if (node.type === 'antenna_tx') {
+    if (handleId === 'in') return { x, y: y + h * 0.5 };
+    if (handleId === 'gnd') return { x: x + w * 0.5, y: y + h };
+  }
+  if (node.type === 'rf_mixer') {
+    if (handleId === 'rf_in') return { x, y: y + h * 0.5 };
+    if (handleId === 'lo_in') return { x: x + w * 0.5, y };
+    if (handleId === 'if_out') return { x: x + w, y: y + h * 0.5 };
+    if (handleId === 'gnd') return { x: x + w * 0.5, y: y + h };
+  }
+  if (node.type === 'tline') {
+    if (handleId === 'in') return { x, y: y + h * 0.25 };
+    if (handleId === 'out') return { x: x + w, y: y + h * 0.25 };
+    if (handleId === 'gnd_in') return { x, y: y + h * 0.75 };
+    if (handleId === 'gnd_out') return { x: x + w, y: y + h * 0.75 };
   }
 
   // Potentiometer

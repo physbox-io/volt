@@ -208,7 +208,7 @@ export function NpnNode({ id, data, selected }: NodeProps<Node<BjtNodeData>>) {
         <path d="M 21 26 L 16 26 M 21 26 L 19 22" strokeWidth="1.4" />
       </svg>
 
-      <SchematicLabel placement="below" name={designator} value={data.label || 'NPN'} />
+      <SchematicLabel placement="right" name={designator} value={data.label || 'NPN'} />
     </div>
   );
 }

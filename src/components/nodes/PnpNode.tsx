@@ -40,7 +40,7 @@ export function PnpNode({ id, data, selected }: NodeProps<Node<BjtNodeData>>) {
       </svg>
 
       <SchematicLabel
-        placement="below"
+        placement="right"
         name={designator}
         value={data.label || 'PNP'}
       />

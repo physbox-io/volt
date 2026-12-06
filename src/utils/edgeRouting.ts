@@ -25,13 +25,12 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
   switch (type) {
     case 'resistor':
     case 'inductor':
-      return isHorizontal ? { width: 40, height: 32 } : { width: 32, height: 40 };
     case 'capacitor':
-    case 'varcap':
-    case 'crystal':
-      return isHorizontal ? { width: 36, height: 32 } : { width: 32, height: 36 };
     case 'diode':
     case 'zener':
+      return isHorizontal ? { width: 40, height: 24 } : { width: 24, height: 40 };
+    case 'varcap':
+    case 'crystal':
     case 'varactor':
       return isHorizontal ? { width: 36, height: 32 } : { width: 32, height: 36 };
     case 'led':
@@ -44,6 +43,13 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
       return { width: 24, height: 24 };
     case 'netlabel':
       return { width: 64, height: 20 };
+    case 'opamp':
+      return { width: 80, height: 80 };
+    case 'signalgen':
+      return { width: 88, height: 64 };
+    case 'speaker':
+    case 'microphone':
+      return { width: 64, height: 48 };
     case 'timer555':
       return { width: 128, height: 156 };
     // The registry spells these `dff`, `npn` and `pmos` — the old
@@ -201,6 +207,7 @@ function alignTerminalRuns(
   targetX: number,
   targetY: number,
   targetPosition: string,
+  obstacles: Obstacle[] = [],
 ): Point[] {
   if (points.length < 3) return points;
   const pts = points.map(p => ({ ...p }));
@@ -208,26 +215,52 @@ function alignTerminalRuns(
   const isVertical = (pos: string) => pos === 'top' || pos === 'bottom';
   const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
 
-  // Leading run: every interior point sharing pts[1]'s cross-axis value. The
-  // run's value is captured up front — the loop overwrites it as it goes.
-  // Direction-agnostic endpoints (junction dots, position 'none') skip
-  // alignment — there is no pin axis to pull the run onto.
+  // Leading run: every interior point sharing pts[1]'s cross-axis value.
+  // Only skip the shift if moving onto the pin axis introduces a NEW obstacle hit.
   const last = pts.length - 1;
   if (isHorizontal(sourcePosition)) {
     const runY = pts[1].y;
-    for (let i = 1; i < last && same(pts[i].y, runY); i++) pts[i].y = sourceY;
+    const endIdx: number[] = [];
+    for (let i = 1; i < last && same(pts[i].y, runY); i++) endIdx.push(i);
+    if (endIdx.length > 0 && !same(runY, sourceY)) {
+      const k = endIdx[endIdx.length - 1];
+      const wasHit = obstacles.length > 0 && segmentIntersectsObstacle({ x: pts[1].x, y: runY }, { x: pts[k].x, y: runY }, obstacles);
+      const nowHit = obstacles.length > 0 && segmentIntersectsObstacle({ x: pts[1].x, y: sourceY }, { x: pts[k].x, y: sourceY }, obstacles);
+      if (!nowHit || wasHit) for (const i of endIdx) pts[i].y = sourceY;
+    }
   } else if (isVertical(sourcePosition)) {
     const runX = pts[1].x;
-    for (let i = 1; i < last && same(pts[i].x, runX); i++) pts[i].x = sourceX;
+    const endIdx: number[] = [];
+    for (let i = 1; i < last && same(pts[i].x, runX); i++) endIdx.push(i);
+    if (endIdx.length > 0 && !same(runX, sourceX)) {
+      const k = endIdx[endIdx.length - 1];
+      const wasHit = obstacles.length > 0 && segmentIntersectsObstacle({ x: runX, y: pts[1].y }, { x: runX, y: pts[k].y }, obstacles);
+      const nowHit = obstacles.length > 0 && segmentIntersectsObstacle({ x: sourceX, y: pts[1].y }, { x: sourceX, y: pts[k].y }, obstacles);
+      if (!nowHit || wasHit) for (const i of endIdx) pts[i].x = sourceX;
+    }
   }
 
   // Trailing run, walked back from the target end.
   if (isHorizontal(targetPosition)) {
     const runY = pts[last - 1].y;
-    for (let i = last - 1; i > 0 && same(pts[i].y, runY); i--) pts[i].y = targetY;
+    const endIdx: number[] = [];
+    for (let i = last - 1; i > 0 && same(pts[i].y, runY); i--) endIdx.push(i);
+    if (endIdx.length > 0 && !same(runY, targetY)) {
+      const k = endIdx[endIdx.length - 1];
+      const wasHit = obstacles.length > 0 && segmentIntersectsObstacle({ x: pts[k].x, y: runY }, { x: pts[last - 1].x, y: runY }, obstacles);
+      const nowHit = obstacles.length > 0 && segmentIntersectsObstacle({ x: pts[k].x, y: targetY }, { x: pts[last - 1].x, y: targetY }, obstacles);
+      if (!nowHit || wasHit) for (const i of endIdx) pts[i].y = targetY;
+    }
   } else if (isVertical(targetPosition)) {
     const runX = pts[last - 1].x;
-    for (let i = last - 1; i > 0 && same(pts[i].x, runX); i--) pts[i].x = targetX;
+    const endIdx: number[] = [];
+    for (let i = last - 1; i > 0 && same(pts[i].x, runX); i--) endIdx.push(i);
+    if (endIdx.length > 0 && !same(runX, targetX)) {
+      const k = endIdx[endIdx.length - 1];
+      const wasHit = obstacles.length > 0 && segmentIntersectsObstacle({ x: runX, y: pts[k].y }, { x: runX, y: pts[last - 1].y }, obstacles);
+      const nowHit = obstacles.length > 0 && segmentIntersectsObstacle({ x: targetX, y: pts[k].y }, { x: targetX, y: pts[last - 1].y }, obstacles);
+      if (!nowHit || wasHit) for (const i of endIdx) pts[i].x = targetX;
+    }
   }
 
   return pts;
@@ -264,6 +297,11 @@ function squareOffDiagonals(points: Point[], sourcePosition: string): Point[] {
   return out;
 }
 
+export interface SoftObstacleGrid {
+  horiz: Set<string>;
+  vert: Set<string>;
+}
+
 export function routeOrthogonal({
   sourceX,
   sourceY,
@@ -289,7 +327,7 @@ export function routeOrthogonal({
   gridStep?: number;
   bendPenalty?: number;
   padding?: number;
-  softObstacles?: Map<string, number>;
+  softObstacles?: Map<string, number> | SoftObstacleGrid;
   trunkCells?: Set<string>;
   tieBreak?: number;
 }): string | null {
@@ -336,10 +374,10 @@ export function routeOrthogonal({
   const maxY = Math.max(start.y, end.y) + padding;
 
   const snappedObstacles = obstacles.map(o => ({
-    x1: snapToGrid(o.x - 2, gridStep),
-    y1: snapToGrid(o.y - 2, gridStep),
-    x2: snapToGrid(o.x + o.width + 2, gridStep),
-    y2: snapToGrid(o.y + o.height + 2, gridStep),
+    x1: Math.floor((o.x - 2) / gridStep) * gridStep,
+    y1: Math.floor((o.y - 2) / gridStep) * gridStep,
+    x2: Math.ceil((o.x + o.width + 2) / gridStep) * gridStep,
+    y2: Math.ceil((o.y + o.height + 2) / gridStep) * gridStep,
   }));
 
   function isBlocked(x: number, y: number): boolean {
@@ -445,11 +483,20 @@ export function routeOrthogonal({
         }
       }
 
-      // Soft-obstacle nudge to keep parallel wires from routing on top of
-      // each other; exempt own start/end so a route is never repelled from
-      // its own required entry/exit point.
+      // Soft-obstacle nudge to keep different-net wires from routing on top of
+      // each other: collinear overlap costs OVERLAP_PENALTY (120, beating a
+      // 2-bend lane shift) while perpendicular crossings cost only CROSSING_PENALTY (6).
       if (softObstacles && !(neighbor.x === end.x && neighbor.y === end.y) && !(neighbor.x === start.x && neighbor.y === start.y)) {
-        stepCost += softObstacles.get(`${neighbor.x},${neighbor.y}`) || 0;
+        const key = `${neighbor.x},${neighbor.y}`;
+        if (softObstacles instanceof Map) {
+          stepCost += softObstacles.get(key) || 0;
+        } else {
+          const movingHoriz = neighbor.dir === 'left' || neighbor.dir === 'right';
+          const hasH = softObstacles.horiz.has(key);
+          const hasV = softObstacles.vert.has(key);
+          if (movingHoriz ? hasH : hasV) stepCost += OVERLAP_PENALTY;
+          else if (movingHoriz ? hasV : hasH) stepCost += CROSSING_PENALTY;
+        }
       }
 
       const tentativeG = currG + stepCost;
@@ -513,7 +560,7 @@ export function routeOrthogonal({
   // weren't collinear within any single sub-list.
   const resultPoints = simplifyCollinear(
     squareOffDiagonals(
-      alignTerminalRuns(finalPoints, sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition),
+      alignTerminalRuns(finalPoints, sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, obstacles),
       sourcePosition,
     )
   );
@@ -526,7 +573,8 @@ export function routeOrthogonal({
 }
 
 const TRUNK_DISCOUNT = 0.12; // running along a same-net wire is near-free
-const SOFT_PENALTY = 14; // < bendPenalty (20) so a lane-shift beats a new bend
+const OVERLAP_PENALTY = 120; // > 2*bendPenalty (40) so different nets never draw on top of each other
+const CROSSING_PENALTY = 6;  // mild nudge against needless perpendicular crossings
 const SELF_EXEMPT_RADIUS = 12; // px around own start/end; never soft-penalize there
 
 function buildSoftObstacles(
@@ -538,10 +586,11 @@ function buildSoftObstacles(
   targetX: number,
   targetY: number,
   gridStep: number
-): Map<string, number> {
-  const softObstacles = new Map<string, number>();
+): SoftObstacleGrid {
+  const horiz = new Set<string>();
+  const vert = new Set<string>();
   const otherIds = Object.keys(otherEdgesPaths);
-  if (otherIds.length === 0) return softObstacles;
+  if (otherIds.length === 0) return { horiz, vert };
 
   // Deterministic lower-id-only ordering: an edge only avoids edges that
   // sort before it. This makes avoidance a DAG (no A-avoids-B-avoids-A
@@ -556,26 +605,31 @@ function buildSoftObstacles(
     for (let i = 0; i < pts.length - 1; i++) {
       const p1 = pts[i];
       const p2 = pts[i + 1];
-      const isHoriz = p1.y === p2.y;
-      const isVert = p1.x === p2.x;
+      const isHoriz = Math.abs(p1.y - p2.y) < 0.01 && Math.abs(p1.x - p2.x) > 0.01;
+      const isVert = Math.abs(p1.x - p2.x) < 0.01 && Math.abs(p1.y - p2.y) > 0.01;
       if (!isHoriz && !isVert) continue;
-      const minX = Math.min(p1.x, p2.x);
-      const maxX = Math.max(p1.x, p2.x);
-      const minY = Math.min(p1.y, p2.y);
-      const maxY = Math.max(p1.y, p2.y);
-      for (let x = snapToGrid(minX, gridStep); x <= maxX; x += gridStep) {
-        for (let y = snapToGrid(minY, gridStep); y <= maxY; y += gridStep) {
-          if (isHoriz && y !== snapToGrid(p1.y, gridStep)) continue;
-          if (isVert && x !== snapToGrid(p1.x, gridStep)) continue;
+      const minX = snapToGrid(Math.min(p1.x, p2.x), gridStep);
+      const maxX = snapToGrid(Math.max(p1.x, p2.x), gridStep);
+      const minY = snapToGrid(Math.min(p1.y, p2.y), gridStep);
+      const maxY = snapToGrid(Math.max(p1.y, p2.y), gridStep);
+      if (isHoriz) {
+        const y = snapToGrid(p1.y, gridStep);
+        for (let x = minX; x <= maxX; x += gridStep) {
           if (manhattanDistance({ x, y }, { x: sourceX, y: sourceY }) < SELF_EXEMPT_RADIUS) continue;
           if (manhattanDistance({ x, y }, { x: targetX, y: targetY }) < SELF_EXEMPT_RADIUS) continue;
-          const key = `${x},${y}`;
-          softObstacles.set(key, Math.max(softObstacles.get(key) || 0, SOFT_PENALTY));
+          horiz.add(`${x},${y}`);
+        }
+      } else {
+        const x = snapToGrid(p1.x, gridStep);
+        for (let y = minY; y <= maxY; y += gridStep) {
+          if (manhattanDistance({ x, y }, { x: sourceX, y: sourceY }) < SELF_EXEMPT_RADIUS) continue;
+          if (manhattanDistance({ x, y }, { x: targetX, y: targetY }) < SELF_EXEMPT_RADIUS) continue;
+          vert.add(`${x},${y}`);
         }
       }
     }
   }
-  return softObstacles;
+  return { horiz, vert };
 }
 
 /**
@@ -789,8 +843,14 @@ export function getSchematicPath({
     const AXIS_EPS = 4;
     const dy = Math.abs(sp.y - tp.y);
     const dx = Math.abs(sp.x - tp.x);
-    const horizontalShot = dy <= AXIS_EPS && dx > 8;
-    const verticalShot = dx <= AXIS_EPS && dy > 8;
+    const srcFacesAwayH = (srcPos === 'left' && tp.x > sp.x) || (srcPos === 'right' && tp.x < sp.x);
+    const tgtFacesAwayH = (tgtPos === 'left' && sp.x > tp.x) || (tgtPos === 'right' && sp.x < tp.x);
+    const srcFacesAwayV = (srcPos === 'top' && tp.y > sp.y) || (srcPos === 'bottom' && tp.y < sp.y);
+    const tgtFacesAwayV = (tgtPos === 'top' && sp.y > tp.y) || (tgtPos === 'bottom' && sp.y < tp.y);
+    const hasHorizPin = srcPos === 'left' || srcPos === 'right' || tgtPos === 'left' || tgtPos === 'right' || srcPos === 'none' || tgtPos === 'none';
+    const hasVertPin = srcPos === 'top' || srcPos === 'bottom' || tgtPos === 'top' || tgtPos === 'bottom' || srcPos === 'none' || tgtPos === 'none';
+    const horizontalShot = dy <= AXIS_EPS && dx > 8 && !srcFacesAwayH && !tgtFacesAwayH && (dy < 0.01 || hasHorizPin);
+    const verticalShot = dx <= AXIS_EPS && dy > 8 && !srcFacesAwayV && !tgtFacesAwayV && (dx < 0.01 || hasVertPin);
     if ((horizontalShot || verticalShot) && !segmentIntersectsObstacle(sp, tp, spanObstacles)) {
       const onAxis = horizontalShot ? dy < 0.01 : dx < 0.01;
       if (onAxis) {
@@ -824,22 +884,36 @@ export function getSchematicPath({
     for (const [id, pts] of Object.entries(otherEdgesPaths)) {
       if (id !== edgeId) otherPaths[id] = pts;
     }
-    // Edges that share a port with this one carry the same net. They should
-    // merge into a single trunk rather than each drawing its own parallel run,
-    // so they are excluded from soft-repulsion and their already-routed cells
-    // become cheap to travel along.
+    // Transitive same-net grouping via Union-Find across all edges and shared
+    // ground/rail symbols, so daisy-chained wires and multi-GND symbols merge
+    // onto one clean trunk instead of repelling each other as different nets.
     const me = allEdges.find((e: Edge) => e.id === edgeId);
     const sameNetIds = new Set<string>();
     if (me) {
-      const myPorts = new Set([
-        `${me.source}-${me.sourceHandle || 'out'}`,
-        `${me.target}-${me.targetHandle || 'in'}`,
-      ]);
+      const uf = new Map<string, string>();
+      const findNet = (k: string): string => {
+        if (!uf.has(k)) uf.set(k, k);
+        let r = k;
+        while (uf.get(r) !== r) r = uf.get(r)!;
+        while (uf.get(k) !== r) { const nx = uf.get(k)!; uf.set(k, r); k = nx; }
+        return r;
+      };
+      const unionNet = (a: string, b: string) => {
+        const ra = findNet(a), rb = findNet(b);
+        if (ra !== rb) uf.set(ra, rb);
+      };
+      for (const n of nodes) {
+        if (n.type === 'ground') unionNet(`${n.id}-in`, '__GND__');
+      }
+      for (const e of allEdges) {
+        unionNet(`${e.source}-${e.sourceHandle || 'out'}`, `${e.target}-${e.targetHandle || 'in'}`);
+      }
+      const myRoot = findNet(`${me.source}-${me.sourceHandle || 'out'}`);
       for (const e of allEdges) {
         if (e.id === edgeId) continue;
-        const a = `${e.source}-${e.sourceHandle || 'out'}`;
-        const b = `${e.target}-${e.targetHandle || 'in'}`;
-        if (myPorts.has(a) || myPorts.has(b)) sameNetIds.add(e.id);
+        if (findNet(`${e.source}-${e.sourceHandle || 'out'}`) === myRoot) {
+          sameNetIds.add(e.id);
+        }
       }
     }
 
