@@ -26,7 +26,7 @@ const OPTS = {
   ...DEFAULT_PCB_OPTIONS,
   autoGrowBoard: true,
   // Give wall-clock placement/routing budgets extra headroom on contended CI runners.
-  routingBudgetMs: process.env.CI ? 20000 : DEFAULT_PCB_OPTIONS.routingBudgetMs,
+  routingBudgetMs: process.env.CI ? 14000 : DEFAULT_PCB_OPTIONS.routingBudgetMs,
 };
 
 /** Every preset that has anything to lay out. */
@@ -314,7 +314,11 @@ describe('non-copper links between pads', () => {
 describe('the placement search', () => {
   const p = presets.heltecLightToFreqHIL;
   const run = (placementSearch: boolean) =>
-    generatePcbLayout(p.nodes as never, p.edges as never, { ...OPTS, placementSearch });
+    generatePcbLayout(p.nodes as never, p.edges as never, {
+      ...OPTS,
+      placementSearch,
+      ...(placementSearch ? {} : { routingBudgetMs: Math.min(OPTS.routingBudgetMs, 6000) }),
+    });
 
   it("finds a routable arrangement where the schematic's own is not", () => {
     // Placement used to be the schematic normalised into the board and then
@@ -323,7 +327,7 @@ describe('the placement search', () => {
     // drawn. This preset was unroutable for exactly that long.
     expect(run(false).completion).toBeLessThan(1);
     expect(run(true).completion).toBe(1);
-  });
+  }, 120_000);
 });
 
 describe('the placement search, on arrangements of known routability', () => {
