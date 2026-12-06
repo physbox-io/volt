@@ -68,7 +68,7 @@ export function RfMixerNode({ id, data, selected }: NodeProps<Node<RfMixerData>>
         <path d="M 0 24 H 10 M 38 24 H 48 M 24 0 V 10 M 24 38 V 48" />
       </svg>
 
-      <SchematicLabel placement="below" name={designator} value="MIXER" />
+      <SchematicLabel placement="belowRight" name={designator} value="MIXER" />
     </div>
   );
 }

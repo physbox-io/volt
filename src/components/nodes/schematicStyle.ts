@@ -68,7 +68,7 @@ export const DEVICE_TITLE =
 export const DEVICE_SCREEN =
   'rounded-sm border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950';
 
-export type Placement = 'below' | 'above' | 'right';
+export type Placement = 'below' | 'above' | 'right' | 'belowRight';
 
 export const PLACEMENT: Record<Placement, string> = {
   // Anchored to the node's edge rather than a per-symbol pixel offset, so the
@@ -76,6 +76,9 @@ export const PLACEMENT: Record<Placement, string> = {
   below: 'top-full left-1/2 -translate-x-1/2 mt-[3px] text-center',
   above: 'bottom-full left-1/2 -translate-x-1/2 mb-[3px] text-center',
   right: 'left-full top-1/2 -translate-y-1/2 ml-[5px] text-left',
+  // Bottom-right quadrant clear of both bottom-center and right-center leads
+  // (e.g. four-port symbols like RF Mixer).
+  belowRight: 'top-full left-1/2 ml-[6px] mt-[3px] text-left',
 };
 
 

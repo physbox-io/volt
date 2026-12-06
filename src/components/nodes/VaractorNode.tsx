@@ -54,7 +54,7 @@ export function VaractorNode({ id, data, selected }: NodeProps<Node<VaractorData
         className={`text-slate-700 dark:text-slate-200 ${selected ? 'drop-shadow-[0_0_3px_rgba(59,130,246,0.65)]' : ''}`}
       >
         <path d="M 0 12 H 12" />
-        <path d="M 12 6 L 20 12 L 12 18 Z" fill="currentColor" />
+        <path d="M 12 6 L 20 12 L 12 18 Z" fill={selected ? '#3b82f6' : 'currentColor'} />
         {/* Double capacitor plates at cathode */}
         <path d="M 21 5 V 19" strokeWidth="1.8" />
         <path d="M 25 5 V 19" strokeWidth="1.8" />

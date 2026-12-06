@@ -44,11 +44,11 @@ function JfetSymbol({ id, data, selected, polarity }: NodeProps<Node<JfetData>> 
       <Handle type="target" position={Position.Left} id="g" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '50%' }} />
       <Handle type="source" position={Position.Left} id="g" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '50%' }} />
 
-      <Handle type="source" position={Position.Top} id="d" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '62%' }} />
-      <Handle type="target" position={Position.Top} id="d" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '62%' }} />
+      <Handle type="source" position={Position.Top} id="d" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '32px' }} />
+      <Handle type="target" position={Position.Top} id="d" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '32px' }} />
 
-      <Handle type="source" position={Position.Bottom} id="s" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '62%' }} />
-      <Handle type="target" position={Position.Bottom} id="s" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '62%' }} />
+      <Handle type="source" position={Position.Bottom} id="s" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '32px' }} />
+      <Handle type="target" position={Position.Bottom} id="s" className="w-2 h-2 bg-emerald-500 !border-0" style={{ left: '32px' }} />
 
       <svg
         width={48}
@@ -65,14 +65,14 @@ function JfetSymbol({ id, data, selected, polarity }: NodeProps<Node<JfetData>> 
         {/* Channel bar */}
         <path d="M 22 12 V 36" strokeWidth="2.2" />
         {/* Drain & Source leads */}
-        <path d="M 22 16 H 30 V 0" />
-        <path d="M 22 32 H 30 V 48" />
+        <path d="M 22 16 H 32 V 0" />
+        <path d="M 22 32 H 32 V 48" />
         {/* Gate lead & arrow */}
         <path d="M 0 24 H 22" />
         {polarity === 'njf' ? (
-          <path d="M 15 20 L 21 24 L 15 28 Z" fill="currentColor" />
+          <path d="M 15 20 L 21 24 L 15 28 Z" fill={selected ? '#3b82f6' : 'currentColor'} />
         ) : (
-          <path d="M 20 20 L 14 24 L 20 28 Z" fill="currentColor" />
+          <path d="M 20 20 L 14 24 L 20 28 Z" fill={selected ? '#3b82f6' : 'currentColor'} />
         )}
       </svg>
 

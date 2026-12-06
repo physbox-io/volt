@@ -93,17 +93,16 @@ export function AntennaTxNode({ id, data, selected }: NodeProps<Node<AntennaTxDa
         strokeLinejoin="round"
         className={`text-slate-700 dark:text-slate-200 ${selected ? 'drop-shadow-[0_0_3px_rgba(59,130,246,0.65)]' : ''}`}
       >
-        <path d="M 0 24 H 28" />
-        <path d="M 28 24 V 48" />
-        <path d="M 28 24 V 8" />
-        <path d="M 18 8 L 28 18 L 38 8" />
+        <path d="M 0 24 H 32" />
+        <path d="M 32 8 V 48" />
+        <path d="M 22 8 L 32 18 L 42 8" />
         {/* Radiating waves */}
-        <path d="M 42 10 Q 48 16 42 22" strokeWidth="1.2" opacity="0.8" />
-        <path d="M 48 6 Q 56 16 48 26" strokeWidth="1.2" opacity="0.6" />
+        <path d="M 46 10 Q 52 16 46 22" strokeWidth="1.2" opacity="0.8" />
+        <path d="M 52 6 Q 60 16 52 26" strokeWidth="1.2" opacity="0.6" />
       </svg>
 
       <SchematicLabel
-        placement="below"
+        placement="above"
         name={designator}
         value={powerDbm ?? (spec && spec.id !== 'coax_50' ? spec.name : `${r}Ω TX`)}
       />

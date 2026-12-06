@@ -49,17 +49,17 @@ export function TlineNode({ id, data, selected }: NodeProps<Node<TlineData>>) {
 
   return (
     <div className="schematic-node flex items-center justify-center relative select-none w-[48px] h-[48px]">
-      <Handle type="target" position={Position.Left} id="in" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '28%' }} />
-      <Handle type="source" position={Position.Left} id="in" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '28%' }} />
+      <Handle type="target" position={Position.Left} id="in" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '25%' }} />
+      <Handle type="source" position={Position.Left} id="in" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '25%' }} />
 
-      <Handle type="target" position={Position.Left} id="gnd_in" className="w-2 h-2 bg-slate-500 !border-0" style={{ top: '72%' }} />
-      <Handle type="source" position={Position.Left} id="gnd_in" className="w-2 h-2 bg-slate-500 !border-0" style={{ top: '72%' }} />
+      <Handle type="target" position={Position.Left} id="gnd_in" className="w-2 h-2 bg-slate-500 !border-0" style={{ top: '75%' }} />
+      <Handle type="source" position={Position.Left} id="gnd_in" className="w-2 h-2 bg-slate-500 !border-0" style={{ top: '75%' }} />
 
-      <Handle type="source" position={Position.Right} id="out" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '28%' }} />
-      <Handle type="target" position={Position.Right} id="out" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '28%' }} />
+      <Handle type="source" position={Position.Right} id="out" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '25%' }} />
+      <Handle type="target" position={Position.Right} id="out" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '25%' }} />
 
-      <Handle type="source" position={Position.Right} id="gnd_out" className="w-2 h-2 bg-slate-500 !border-0" style={{ top: '72%' }} />
-      <Handle type="target" position={Position.Right} id="gnd_out" className="w-2 h-2 bg-slate-500 !border-0" style={{ top: '72%' }} />
+      <Handle type="source" position={Position.Right} id="gnd_out" className="w-2 h-2 bg-slate-500 !border-0" style={{ top: '75%' }} />
+      <Handle type="target" position={Position.Right} id="gnd_out" className="w-2 h-2 bg-slate-500 !border-0" style={{ top: '75%' }} />
 
       <svg
         width={48}
@@ -71,9 +71,9 @@ export function TlineNode({ id, data, selected }: NodeProps<Node<TlineData>>) {
         className={`text-slate-700 dark:text-slate-200 ${selected ? 'drop-shadow-[0_0_3px_rgba(59,130,246,0.65)]' : ''}`}
       >
         {/* Coax cylinder symbol */}
-        <path d="M 0 14 H 10 M 38 14 H 48" />
-        <path d="M 0 34 H 10 M 38 34 H 48" />
-        <rect x="10" y="10" width="28" height="28" rx="4" />
+        <path d="M 0 12 H 10 M 38 12 H 48" />
+        <path d="M 0 36 H 10 M 38 36 H 48" />
+        <rect x="10" y="8" width="28" height="32" rx="4" />
         <path d="M 10 24 H 38" strokeDasharray="3 2" opacity="0.6" />
       </svg>
 

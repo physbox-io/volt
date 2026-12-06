@@ -199,8 +199,8 @@ export function RfSourceNode({ id, data, selected }: NodeProps<Node<RfSourceData
   return (
     <div className="schematic-node flex items-center justify-center relative select-none w-[64px] h-[48px]">
       {/* RF Out (right) */}
-      <Handle type="source" position={Position.Right} id="out" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '35%' }} />
-      <Handle type="target" position={Position.Right} id="out" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '35%' }} />
+      <Handle type="source" position={Position.Right} id="out" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '50%' }} />
+      <Handle type="target" position={Position.Right} id="out" className="w-2 h-2 bg-emerald-500 !border-0" style={{ top: '50%' }} />
 
       {/* GND (bottom) */}
       <Handle type="source" position={Position.Bottom} id="gnd" className="w-2 h-2 bg-slate-500 !border-0" style={{ left: '50%' }} />
@@ -222,21 +222,20 @@ export function RfSourceNode({ id, data, selected }: NodeProps<Node<RfSourceData
         className={`text-slate-700 dark:text-slate-200 ${selected ? 'drop-shadow-[0_0_3px_rgba(59,130,246,0.65)]' : ''}`}
       >
         {/* RX Antenna symbol */}
-        <path d="M 32 4 V 20" />
-        <path d="M 22 6 L 32 16 L 42 6" />
-        {/* Circle body */}
-        <circle cx="32" cy="28" r="12" />
+        <path d="M 32 2 V 13" />
+        <path d="M 24 2 L 32 10 L 40 2" />
+        {/* Circle body centered on y=24 so left/right leads meet handles straight */}
+        <circle cx="32" cy="24" r="11" />
         {/* Sine inside */}
-        <path d="M 24 28 Q 28 22 32 28 T 40 28" />
-        {/* Leads */}
-        <path d="M 44 17 H 64" />
-        <path d="M 44 28 L 44 17" />
-        <path d="M 32 40 V 48" />
-        <path d="M 0 24 H 20" strokeDasharray="2 2" opacity="0.5" />
+        <path d="M 25 24 Q 28.5 18 32 24 T 39 24" />
+        {/* Leads flush with handles */}
+        <path d="M 43 24 H 64" />
+        <path d="M 32 35 V 48" />
+        <path d="M 0 24 H 21" strokeDasharray="2 2" opacity="0.5" />
       </svg>
 
       <SchematicLabel
-        placement="below"
+        placement="above"
         name={designator}
         value={mode === 'RX'
           ? `OTA RX (-${Number(data.pathLossDb ?? 6).toFixed(0)}dB)`
