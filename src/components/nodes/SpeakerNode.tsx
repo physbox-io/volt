@@ -112,9 +112,19 @@ export function SpeakerNode({ id, data }: NodeProps<Node<SpeakerNodeData>>) {
         scale = peak > 0.001 ? 0.8 / peak : scale;
       }
 
-      // Write to audio buffer — faithful to the simulation output
+      // Write to audio buffer with a short 4ms raised-cosine edge fade so
+      // looped recordings (e.g. microphone audio) never click/pop at the seam.
+      const fadeSamples = Math.min(Math.floor(sampleRate * 0.004), Math.floor(frameCount / 4));
       for (let i = 0; i < frameCount; i++) {
-        const v = (rawSamples[i] - dcOffset) * scale;
+        let v = (rawSamples[i] - dcOffset) * scale;
+        if (fadeSamples > 1) {
+          if (i < fadeSamples) {
+            v *= 0.5 * (1 - Math.cos((Math.PI * i) / fadeSamples));
+          } else if (i >= frameCount - fadeSamples) {
+            const rem = frameCount - 1 - i;
+            v *= 0.5 * (1 - Math.cos((Math.PI * rem) / fadeSamples));
+          }
+        }
         channelData[i] = Math.max(-1, Math.min(1, v));
       }
 

@@ -1,7 +1,7 @@
 import { Handle, Position, useReactFlow } from '@xyflow/react';
 import type { Node, NodeProps } from '@xyflow/react';
 import { useCanvasState } from '../canvasState';
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { Mic, Square } from 'lucide-react';
 import type { NodePropertiesProps } from './registry';
 import { DEVICE_CARD, DEVICE_TITLE } from './schematicStyle';
@@ -29,12 +29,30 @@ export function MicrophoneNode({ id, data }: NodeProps<Node<MicrophoneNodeData>>
   const { isVertical } = resolveOrientation(data.orientation);
   const { simLength } = useCanvasState();
   const [isRecording, setIsRecording] = useState(false);
-  const [hasData, setHasData] = useState(!!data.pwlData);
+  const hasData = Array.isArray(data.pwlData) && data.pwlData.length > 0;
   const mediaRecorder = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const autoStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chunks = useRef<Blob[]>([]);
   const { setNodes } = useReactFlow();
 
   const gain = data.amplification ?? 100;
+
+  const clearAutoStop = useCallback(() => {
+    if (autoStopTimer.current !== null) {
+      clearTimeout(autoStopTimer.current);
+      autoStopTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => {
+    clearAutoStop();
+    if (mediaRecorder.current && mediaRecorder.current.state === 'recording') {
+      try { mediaRecorder.current.stop(); } catch { /* ignore */ }
+    }
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+  }, [clearAutoStop]);
 
   const updateNodeData = useCallback((updates: Partial<MicrophoneNodeData>) => {
     setNodes(nds => nds.map(n =>
@@ -44,66 +62,80 @@ export function MicrophoneNode({ id, data }: NodeProps<Node<MicrophoneNodeData>>
     ));
   }, [id, setNodes]);
 
-  const toggleRecord = async () => {
+  const toggleRecord = async (e: React.MouseEvent) => {
+    e.stopPropagation();
     if (isRecording) {
-      if (mediaRecorder.current) {
+      clearAutoStop();
+      if (mediaRecorder.current && mediaRecorder.current.state === 'recording') {
         mediaRecorder.current.stop();
       }
       setIsRecording(false);
     } else {
+      clearAutoStop();
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        mediaRecorder.current = new MediaRecorder(stream);
+        streamRef.current = stream;
+        const recorder = new MediaRecorder(stream);
+        mediaRecorder.current = recorder;
         chunks.current = [];
         
-        mediaRecorder.current.ondataavailable = (e) => {
-          chunks.current.push(e.data);
-        };
-        
-        mediaRecorder.current.onstop = async () => {
-          const mimeType = mediaRecorder.current?.mimeType || 'audio/webm';
-          const blob = new Blob(chunks.current, { type: mimeType });
-          const arrayBuffer = await blob.arrayBuffer();
-          const audioCtx = new (window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)();
-          const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-          
-          const rawData = audioBuffer.getChannelData(0);
-          const sampleRate = audioBuffer.sampleRate;
-          
-          // Decimate to ~8kHz with boxcar averaging (anti-aliasing) to keep PWL manageable
-          const targetSampleRate = 8000;
-          const decimationFactor = Math.max(1, Math.floor(sampleRate / targetSampleRate)); 
-          const points: { t: number; v: number }[] = [];
-          
-          for (let i = 0; i < rawData.length; i += decimationFactor) {
-            const end = Math.min(rawData.length, i + decimationFactor);
-            let sum = 0;
-            for (let j = i; j < end; j++) sum += rawData[j];
-            points.push({ t: i / sampleRate, v: sum / (end - i) });
+        recorder.ondataavailable = (evt) => {
+          if (evt.data && evt.data.size > 0) {
+            chunks.current.push(evt.data);
           }
-          
-          // Stop all tracks to release mic
-          stream.getTracks().forEach(track => track.stop());
-          audioCtx.close();
-
-          // Properly update node data through React Flow state
-          updateNodeData({ pwlData: points });
-          setHasData(true);
         };
         
-        mediaRecorder.current.start();
+        recorder.onstop = async () => {
+          clearAutoStop();
+          let audioCtx: AudioContext | null = null;
+          try {
+            if (chunks.current.length === 0) return;
+            const mimeType = recorder.mimeType || 'audio/webm';
+            const blob = new Blob(chunks.current, { type: mimeType });
+            const arrayBuffer = await blob.arrayBuffer();
+            audioCtx = new (window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)();
+            const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+            
+            const rawData = audioBuffer.getChannelData(0);
+            const sampleRate = audioBuffer.sampleRate;
+            
+            // Decimate to ~8kHz with boxcar averaging (anti-aliasing) to keep PWL manageable
+            const targetSampleRate = 8000;
+            const decimationFactor = Math.max(1, Math.floor(sampleRate / targetSampleRate)); 
+            const points: { t: number; v: number }[] = [];
+            
+            for (let i = 0; i < rawData.length; i += decimationFactor) {
+              const end = Math.min(rawData.length, i + decimationFactor);
+              let sum = 0;
+              for (let j = i; j < end; j++) sum += rawData[j];
+              points.push({ t: i / sampleRate, v: sum / (end - i) });
+            }
+            
+            // Properly update node data through React Flow state
+            updateNodeData({ pwlData: points });
+          } catch (err) {
+            console.error('Failed to decode microphone audio', err);
+          } finally {
+            stream.getTracks().forEach(track => track.stop());
+            if (streamRef.current === stream) streamRef.current = null;
+            audioCtx?.close().catch(() => {});
+          }
+        };
+        
+        recorder.start(100);
         setIsRecording(true);
         
         // Auto stop after the simulation duration (capped at 5s)
-        const recordMs = Math.min(simLength * 1000, 5000);
-        setTimeout(() => {
-           if (mediaRecorder.current && mediaRecorder.current.state === 'recording') {
-              mediaRecorder.current.stop();
-              setIsRecording(false);
-           }
+        const recordMs = Math.max(500, Math.min(simLength * 1000, 5000));
+        autoStopTimer.current = setTimeout(() => {
+          autoStopTimer.current = null;
+          if (recorder.state === 'recording') {
+            recorder.stop();
+            setIsRecording(false);
+          }
         }, recordMs);
       } catch (err) {
-        console.error("Mic access denied", err);
+        console.error('Mic access denied', err);
       }
     }
   };
@@ -117,8 +149,9 @@ export function MicrophoneNode({ id, data }: NodeProps<Node<MicrophoneNodeData>>
      */
     <div className={`${DEVICE_CARD} px-1.5 py-1 w-16 h-[56px] flex flex-col items-center justify-center gap-0.5 relative`}>
       <button
+        type="button"
         onClick={toggleRecord}
-        className={`w-6 h-6 rounded-full flex items-center justify-center text-white ${isRecording ? 'bg-red-500 animate-pulse' : 'bg-slate-700 dark:bg-slate-600'}`}
+        className={`nodrag nopan w-6 h-6 rounded-full flex items-center justify-center text-white ${isRecording ? 'bg-red-500 animate-pulse' : 'bg-slate-700 dark:bg-slate-600'}`}
       >
         {isRecording ? <Square size={11} /> : <Mic size={11} />}
       </button>

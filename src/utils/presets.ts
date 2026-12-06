@@ -159,7 +159,7 @@ export const micSpeaker: CircuitPreset = {
   recommendedSimLength: 1.0,
   nodes: [
     { id: 'mic1', type: 'microphone', position: { x: 100, y: 200 }, data: { label: 'Mic', amplification: 100 } },
-    { id: 'spk1', type: 'speaker', position: { x: 400, y: 204 }, data: { label: 'Speaker' } },
+    { id: 'spk1', type: 'speaker', position: { x: 400, y: 204 }, data: { label: 'Speaker', acCouple: true, normalize: true } },
     { id: 'g1', type: 'ground', position: { x: 250, y: 400 }, data: { label: 'GND' } },
   ],
   edges: [

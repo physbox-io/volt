@@ -94,6 +94,17 @@ const NETLIST_FIELDS = [
   'boxVolume', 'portLength', 'portRadius', 'boxLeakQ',
 ] as const;
 
+function fingerprintPwl(pts: unknown[]): string {
+  const n = pts.length;
+  if (n === 0) return '0';
+  const idxs = [0, n >> 2, n >> 1, (3 * n) >> 2, n - 1];
+  const sample = idxs.map(i => {
+    const p = pts[i] as { t?: number; v?: number } | undefined;
+    return `${p?.t ?? ''}:${p?.v ?? ''}`;
+  }).join(',');
+  return `${n}:${sample}`;
+}
+
 function computeNetlistSignature(nodes: Node[], edges: Edge[]): string {
   const parts: string[] = [];
   for (const n of nodes) {
@@ -102,7 +113,11 @@ function computeNetlistSignature(nodes: Node[], edges: Edge[]): string {
     for (const k of NETLIST_FIELDS) {
       const v = d?.[k];
       if (v === undefined) continue;
-      parts.push(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+      if (k === 'pwlData' && Array.isArray(v)) {
+        parts.push(k, fingerprintPwl(v));
+      } else {
+        parts.push(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+      }
     }
   }
   for (const e of edges) {
