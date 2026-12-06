@@ -3601,7 +3601,8 @@ export function renderPcbSvg(
   const pt = (p: Pt): Pt => ({ x: px(p.x), y: py(p.y) });
   const mapPolys = (polys: Poly[]): Poly[] => polys.map(poly => poly.map(pt));
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" width="100%" height="100%">\n`;
+  const legendHeight = view === 'composite' ? 5.0 : 0;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh + legendHeight}" width="100%" height="100%">\n`;
   svg += `  <rect x="${o}" y="${o}" width="${w}" height="${h}" fill="#1b4d2e" stroke="#2e7d42" stroke-width="0.4" rx="1.5" />\n`;
 
   // Foil the clearing pass cannot reach stays on the board, belonging to no
@@ -3745,10 +3746,11 @@ export function renderPcbSvg(
   const profR = options.profileToolDiaMm / 2;
   svg += `  <rect x="${o - profR}" y="${o - profR}" width="${w + options.profileToolDiaMm}" height="${h + options.profileToolDiaMm}" fill="none" stroke="#64b5f6" stroke-width="0.1" stroke-dasharray="1,0.6" opacity="0.7" />\n`;
 
-  // Composite legend
+  // Composite legend — placed in a dedicated footer strip below the board so it
+  // never obscures top-row components or pads.
   if (view === 'composite') {
-    svg += `  <g class="pcb-legend" font-family="monospace" font-size="1.1" transform="translate(${o + 1}, ${o + 2.5})">\n`;
-    svg += `    <rect x="-0.5" y="-1.8" width="50" height="3.5" fill="#0d1117" opacity="0.85" rx="0.6" />\n`;
+    svg += `  <g class="pcb-legend" font-family="monospace" font-size="1.1" transform="translate(${o + 1}, ${vh + 2.5})">\n`;
+    svg += `    <rect x="-0.5" y="-1.8" width="50" height="3.5" fill="#0d1117" opacity="0.92" rx="0.6" />\n`;
     svg += `    <circle cx="2" cy="0" r="0.8" fill="#ea580c" />\n`;
     svg += `    <text x="3.5" y="0.4" fill="#fed7aa">Top (F.Cu)</text>\n`;
     svg += `    <circle cx="16" cy="0" r="0.8" fill="#0284c7" />\n`;

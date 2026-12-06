@@ -528,7 +528,7 @@ export function useMCPBridge(props: BridgeProps) {
           const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined)
             ? { simLength: msg.simLength, simResolution: msg.simResolution }
             : undefined;
-          const simRes = await runSimulation(p.current.nodes, undefined, p.current.edges, simOpts);
+          const simRes = await runSimulation(p.current.nodes, {}, p.current.edges, simOpts);
           if (simRes && typeof simRes === 'object') {
             const r = simRes as { nodes?: Node[]; edges?: Edge[] };
             if (Array.isArray(r.nodes) && Array.isArray(r.edges)) {
@@ -553,7 +553,15 @@ export function useMCPBridge(props: BridgeProps) {
           if (!sourceNodeId) {
             return {
               ok: false,
-              error: 'No AC-capable source (Voltage Source or Signal Generator) found on the circuit.',
+              error: 'No AC-capable source (Voltage Source, Signal Generator, or Microphone) found on the circuit.',
+              sources,
+              probePoints: probes,
+            };
+          }
+          if (!sources.some(s => s.id === sourceNodeId)) {
+            return {
+              ok: false,
+              error: `Source '${sourceNodeId}' is not an AC-capable source. Valid sources: ${sources.map(s => s.id).join(', ') || '(none)'}.`,
               sources,
               probePoints: probes,
             };
@@ -1074,21 +1082,54 @@ export function useMCPBridge(props: BridgeProps) {
 
         case 'UPLOAD_AUDIO': {
           const { nodeId, values, pwlData, sampleRate } = msg;
-          if (!nodeId) return { ok: false, error: 'nodeId is required' };
-          let finalPwl = pwlData;
-          if (values && Array.isArray(values)) {
-            const sr = sampleRate || 8000;
-            finalPwl = values.map((v: number, i: number) => ({ t: i / sr, v }));
+          if (!nodeId || typeof nodeId !== 'string') return { ok: false, error: 'nodeId is required' };
+          const targetNode = p.current.nodes.find(n => n.id === nodeId);
+          if (!targetNode) return { ok: false, error: `Node ${nodeId} not found` };
+          if (targetNode.type !== 'microphone') {
+            return { ok: false, error: `Node ${nodeId} is not a microphone (type: ${targetNode.type ?? 'unknown'})` };
           }
-          if (!finalPwl || !Array.isArray(finalPwl)) {
+          let finalPwl: { t: number; v: number }[] | undefined;
+          if (values !== undefined) {
+            if (!Array.isArray(values)) {
+              return { ok: false, error: 'values must be an array of finite numbers' };
+            }
+            if (sampleRate !== undefined && (typeof sampleRate !== 'number' || !Number.isFinite(sampleRate) || sampleRate <= 0)) {
+              return { ok: false, error: 'sampleRate must be a positive finite number' };
+            }
+            const sr = sampleRate ?? 8000;
+            for (let i = 0; i < values.length; i++) {
+              if (typeof values[i] !== 'number' || !Number.isFinite(values[i])) {
+                return { ok: false, error: `values[${i}] must be a finite number` };
+              }
+            }
+            finalPwl = values.map((v: number, i: number) => ({ t: i / sr, v }));
+          } else if (pwlData !== undefined) {
+            if (!Array.isArray(pwlData)) {
+              return { ok: false, error: 'pwlData must be an array of { t, v } points' };
+            }
+            for (let i = 0; i < pwlData.length; i++) {
+              const pt = pwlData[i] as Record<string, unknown> | null | undefined;
+              if (
+                !pt || typeof pt !== 'object' ||
+                typeof pt.t !== 'number' || !Number.isFinite(pt.t) || pt.t < 0 ||
+                typeof pt.v !== 'number' || !Number.isFinite(pt.v)
+              ) {
+                return { ok: false, error: `pwlData[${i}] must be { t: non-negative finite number, v: finite number }` };
+              }
+            }
+            finalPwl = pwlData as { t: number; v: number }[];
+          }
+          if (!finalPwl) {
             return { ok: false, error: 'Either values or pwlData array must be provided' };
           }
-          setNodes((nds) => nds.map(n =>
+          const applyAudio = (nds: Node[]) => nds.map(n =>
             n.id === nodeId
               ? { ...n, data: { ...n.data, pwlData: finalPwl } }
               : n
-          ));
-          return { ok: true };
+          );
+          p.current = { ...p.current, nodes: applyAudio(p.current.nodes) };
+          setNodes(applyAudio);
+          return { ok: true, nodeId, sampleCount: finalPwl.length };
         }
 
         case 'GET_SPEAKER_AUDIO': {
@@ -1097,9 +1138,12 @@ export function useMCPBridge(props: BridgeProps) {
           const node = nodes.find(n => n.id === nodeId);
           if (!node) return { ok: false, error: `Node ${nodeId} not found` };
           if (node.type !== 'speaker') return { ok: false, error: `Node ${nodeId} is not a speaker` };
+          if (sampleRate !== undefined && (typeof sampleRate !== 'number' || !Number.isFinite(sampleRate) || sampleRate <= 0)) {
+            return { ok: false, error: 'sampleRate must be a positive finite number' };
+          }
 
           const voltageData = (node.data?.voltageData as { t: number; v: number }[]) || [];
-          const sr = sampleRate || 8000;
+          const sr = sampleRate ?? 8000;
           const isAc = acCouple !== undefined ? !!acCouple : !!node.data?.acCouple;
           const isNorm = normalize !== undefined ? !!normalize : !!node.data?.normalize;
           const vs = voltageScale !== undefined ? Number(voltageScale) : Number(node.data?.voltageScale ?? 5.0);

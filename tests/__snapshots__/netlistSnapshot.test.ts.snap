@@ -1571,7 +1571,7 @@ V_heltec_heltec1_GPIO_41 int_heltec_heltec1_GPIO_41 0 DC 0.0000
 R_heltec_heltec1_GPIO_41_out int_heltec_heltec1_GPIO_41 NC_heltec1_GPIO_41 1
 V_heltec_heltec1_3V3 int_heltec_heltec1_3V3 0 DC 3.3
 R_heltec_heltec1_3V3_res int_heltec_heltec1_3V3 NC_heltec1_3V3 1
-R_heltec_heltec1_GND NC_heltec1_GND 0 1m
+R_heltec_heltec1_GND 0 0 1m
 R_mcu1_D0 NC_mcu1_D0 0 100MEG
 R_mcu1_D1 N2 0 100MEG
 R_mcu1_D2 NC_mcu1_D2 0 100MEG
@@ -1588,7 +1588,6 @@ R_shunt_NC_heltec1_GPIO_36 NC_heltec1_GPIO_36 0 1G
 R_shunt_NC_heltec1_GPIO_37 NC_heltec1_GPIO_37 0 1G
 R_shunt_NC_heltec1_GPIO_41 NC_heltec1_GPIO_41 0 1G
 R_shunt_NC_heltec1_3V3 NC_heltec1_3V3 0 1G
-R_shunt_NC_heltec1_GND NC_heltec1_GND 0 1G
 R_shunt_NC_mcu1_D0 NC_mcu1_D0 0 1G
 R_shunt_NC_mcu1_D2 NC_mcu1_D2 0 1G
 R_shunt_NC_mcu1_D3 NC_mcu1_D3 0 1G
@@ -1616,7 +1615,7 @@ V_heltec_heltec1_GPIO_41 int_heltec_heltec1_GPIO_41 0 DC 0.0000
 R_heltec_heltec1_GPIO_41_out int_heltec_heltec1_GPIO_41 NC_heltec1_GPIO_41 1
 V_heltec_heltec1_3V3 int_heltec_heltec1_3V3 0 DC 3.3
 R_heltec_heltec1_3V3_res int_heltec_heltec1_3V3 NC_heltec1_3V3 1
-R_heltec_heltec1_GND NC_heltec1_GND 0 1m
+R_heltec_heltec1_GND 0 0 1m
 R_mcu1_D0 NC_mcu1_D0 0 100MEG
 V_mcu1_D1 int_mcu_mcu1_D1 0 PWL(
 + 0.000000e+0 5.000000e+0 2.499000e-3 5.000000e+0 2.500000e-3 0.000000e+0 4.999000e-3 0.000000e+0 5.000000e-3 5.000000e+0 7.499000e-3 5.000000e+0 7.500000e-3 0.000000e+0 9.999000e-3 0.000000e+0 
@@ -1640,7 +1639,6 @@ R_shunt_NC_heltec1_GPIO_36 NC_heltec1_GPIO_36 0 1G
 R_shunt_NC_heltec1_GPIO_37 NC_heltec1_GPIO_37 0 1G
 R_shunt_NC_heltec1_GPIO_41 NC_heltec1_GPIO_41 0 1G
 R_shunt_NC_heltec1_3V3 NC_heltec1_3V3 0 1G
-R_shunt_NC_heltec1_GND NC_heltec1_GND 0 1G
 R_shunt_NC_mcu1_D0 NC_mcu1_D0 0 1G
 R_shunt_NC_mcu1_D2 NC_mcu1_D2 0 1G
 R_shunt_NC_mcu1_D3 NC_mcu1_D3 0 1G
@@ -1668,7 +1666,7 @@ V_heltec_heltec1_GPIO_41 int_heltec_heltec1_GPIO_41 0 DC 0.0000
 R_heltec_heltec1_GPIO_41_out int_heltec_heltec1_GPIO_41 NC_heltec1_GPIO_41 1
 V_heltec_heltec1_3V3 int_heltec_heltec1_3V3 0 DC 3.3
 R_heltec_heltec1_3V3_res int_heltec_heltec1_3V3 NC_heltec1_3V3 1
-R_heltec_heltec1_GND NC_heltec1_GND 0 1m
+R_heltec_heltec1_GND 0 0 1m
 R_mcu1_D0 NC_mcu1_D0 0 100MEG
 V_mcu1_D1 int_mcu_mcu1_D1 0 PWL(
 + 0.000000e+0 5.000000e+0 2.499000e-3 5.000000e+0 2.500000e-3 0.000000e+0 4.999000e-3 0.000000e+0 5.000000e-3 5.000000e+0 7.499000e-3 5.000000e+0 7.500000e-3 0.000000e+0 9.999000e-3 0.000000e+0 
@@ -1691,7 +1689,6 @@ R_shunt_NC_heltec1_GPIO_36 NC_heltec1_GPIO_36 0 1G
 R_shunt_NC_heltec1_GPIO_37 NC_heltec1_GPIO_37 0 1G
 R_shunt_NC_heltec1_GPIO_41 NC_heltec1_GPIO_41 0 1G
 R_shunt_NC_heltec1_3V3 NC_heltec1_3V3 0 1G
-R_shunt_NC_heltec1_GND NC_heltec1_GND 0 1G
 R_shunt_NC_mcu1_D0 NC_mcu1_D0 0 1G
 R_shunt_NC_mcu1_D2 NC_mcu1_D2 0 1G
 R_shunt_NC_mcu1_D3 NC_mcu1_D3 0 1G

@@ -2016,6 +2016,15 @@ export function resolveFootprint(
     }
   }
 
+  // Model-aware default packages for high-power BJTs (e.g. 2N3055 / MJ2955)
+  // before falling back to the generic TO-92 small-signal BJT default.
+  if ((type === 'npn' || type === 'pnp') && typeof customData?.model === 'string') {
+    const modelId = customData.model.trim().toLowerCase();
+    if (modelId === '2n3055' || modelId === 'mj2955') {
+      return STANDARD_FOOTPRINTS['TO-220'];
+    }
+  }
+
   // Exact node-type lookup first — this is the path that matters, since node
   // types are a closed set defined by components/nodes/registry.ts.
   const mapped = DEFAULT_PACKAGE_BY_TYPE[type];

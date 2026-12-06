@@ -215,7 +215,7 @@ export const classABamp: CircuitPreset = {
     { id: 'cin', type: 'capacitor', position: { x: 250, y: 368 }, data: { label: '10uF' } },
     { id: 'r1', type: 'resistor', position: { x: 420, y: 100 }, data: { label: '4.7k' } },
     { id: 'rbias', type: 'resistor', position: { x: 520, y: 340 }, data: { label: '1.1k' } },
-    { id: 'r2', type: 'resistor', position: { x: 420, y: 560 }, data: { orientation: 'left', label: '4.7k' } },
+    { id: 'r2', type: 'resistor', position: { x: 420, y: 560 }, data: { orientation: 'horizontal', label: '4.7k' } },
     { id: 'q1', type: 'npn', position: { x: 680, y: 220 }, data: { label: 'NPN', bf: 200 } },
     { id: 'q2', type: 'pnp', position: { x: 680, y: 452 }, data: { label: 'PNP', bf: 200 } },
     { id: 're1', type: 'resistor', position: { x: 850, y: 290 }, data: { label: '22' } },
@@ -942,7 +942,8 @@ export const heltecGPIOToCYDSpeakerHIL: CircuitPreset = {
     { id: 'e-gpio1-mcu', source: 'heltec1', target: 'mcu1', sourceHandle: 'GPIO_1', targetHandle: 'A0', type: 'smoothstep' },
     { id: 'e-mcu-spk1', source: 'mcu1', target: 'spk1', sourceHandle: 'D1', targetHandle: 'in', type: 'smoothstep' },
     { id: 'e-mcu-gnd', source: 'mcu1', target: 'g1', sourceHandle: 'GND', targetHandle: 'in', type: 'smoothstep' },
-    { id: 'e-spk1-gnd', source: 'spk1', target: 'g1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' }
+    { id: 'e-spk1-gnd', source: 'spk1', target: 'g1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+    { id: 'e-heltec-gnd', source: 'heltec1', target: 'g1', sourceHandle: 'GND', targetHandle: 'in', type: 'smoothstep' }
   ]
 };
 

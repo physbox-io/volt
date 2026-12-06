@@ -79,6 +79,7 @@ import type { Advisory } from './types/advisories';
 import { sortAdvisories } from './types/advisories';
 import { runErc } from './utils/erc';
 import { AC_DRIVE_TYPES, buildProbePoints } from './utils/probePoints';
+import { estimateBjtCollectorCurrent } from './utils/deviceModels';
 import { checkComponentRatings } from './utils/powerRatings';
 import {
   SpiceRunError,
@@ -356,6 +357,10 @@ export default function App() {
   const { runningRef: hilRunningRef, start: startHil, stop: stopHil } = useHil({
     nodes, nodesRef, edgesRef, setNodes, selectedPresetRef, setInitialConditions, setRunAdvisories,
     solve: async (netlist, timeoutMs) => (await runSimInWorker(netlist, 'tran', timeoutMs)).result,
+    onRunEnded: () => {
+      setIsSimulating(false);
+      setIsSpiceRunning(false);
+    },
   });
 
   const meshLink = useMeshLink({
@@ -618,7 +623,7 @@ export default function App() {
         meshLink.start(currentNodes);
         return { ok: true };
       }
-      const heltecNode = currentNodes.find(n => n.type === 'heltec_v4');
+      const heltecNode = currentNodes.find(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false);
       if (heltecNode) {
         if (hilRunningRef.current) {
           // HIL pipeline is already active — starting a second one would double up
@@ -803,6 +808,22 @@ export default function App() {
             const curArr = v1G.voltage_levels.map((v, i) => Math.abs(v - (v2G.voltage_levels[i] || 0)) / 1e9);
             newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
           }
+        } else if (n.type === 'npn' || n.type === 'pnp') {
+          const vcG = findGraph(portToNet[`${n.id}-c`]);
+          const vbG = findGraph(portToNet[`${n.id}-b`]);
+          const veG = findGraph(portToNet[`${n.id}-e`]);
+          const refG = vcG || vbG || veG;
+          if (refG) {
+            const len = refG.timestamps_ms.length;
+            const curArr = new Array<number>(len);
+            for (let i = 0; i < len; i++) {
+              const vc = vcG ? (vcG.voltage_levels[i] ?? 0) : 0;
+              const vb = vbG ? (vbG.voltage_levels[i] ?? 0) : 0;
+              const ve = veG ? (veG.voltage_levels[i] ?? 0) : 0;
+              curArr[i] = estimateBjtCollectorCurrent(n.type, n.data, vc, vb, ve);
+            }
+            newNode.data = { ...newNode.data, current_array: curArr, time_points: refG.timestamps_ms };
+          }
         } else if (
           v1G && v2G &&
           n.type !== 'netlabel' && n.type !== 'powerrail' && n.type !== 'ground' &&
@@ -822,8 +843,6 @@ export default function App() {
             R = isOpen ? 1e12 : 0.01; 
           } else if (n.type === 'led') {
             R = 100;
-          } else if (n.type === 'npn' || n.type === 'pnp') {
-            R = 50;
           }
           const curArr = v1G.voltage_levels.map((v, i) => Math.abs(v - (v2G.voltage_levels[i] || 0)) / (R || 1));
           newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
@@ -979,15 +998,17 @@ export default function App() {
       const updatedEdges = activeEdges.map(e => {
         const srcNode = updatedNodes.find(n => n.id === e.source);
         const tgtNode = updatedNodes.find(n => n.id === e.target);
-        let curArr = srcNode?.data.current_array || tgtNode?.data.current_array;
-        let tPts = srcNode?.data.time_points || tgtNode?.data.time_points;
+        const isScopeProbe = srcNode?.type === 'scope' || tgtNode?.type === 'scope';
+        let curArr = isScopeProbe ? undefined : (srcNode?.data.current_array || tgtNode?.data.current_array);
+        let tPts = isScopeProbe ? undefined : (srcNode?.data.time_points || tgtNode?.data.time_points);
         
         if (!curArr) {
           const netName = portToNet[`${e.target}-${e.targetHandle}`] || portToNet[`${e.source}-${e.sourceHandle}`];
           const vG = findNetGraph(result, netName);
           if (vG) {
-            // Virtual current based on 10k virtual input impedance to animate logic signals
-            curArr = vG.voltage_levels.map((v: number) => Math.abs(v) / 10000);
+            // High-impedance scope probes draw ~V / 10M; other logic/unattributed edges use 10k virtual impedance
+            const virtualR = isScopeProbe ? 1e7 : 10000;
+            curArr = vG.voltage_levels.map((v: number) => Math.abs(v) / virtualR);
             tPts = vG.timestamps_ms;
           }
         }
@@ -2682,7 +2703,7 @@ export default function App() {
           <div className="w-px h-3 bg-slate-200 dark:bg-slate-800 max-lg:hidden" />
 
           {/* Duration Block */}
-          <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ${nodes.some(n => n.type === 'heltec_v4') ? 'opacity-50 cursor-not-allowed' : ''}`}>
+          <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ${nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false) ? 'opacity-50 cursor-not-allowed' : ''}`}>
             <label htmlFor="bottom-duration" className="text-slate-500 dark:text-slate-400 font-semibold leading-none">
               Duration:
             </label>
@@ -2690,27 +2711,27 @@ export default function App() {
               id="bottom-duration"
               min={0.1}
               step={0.1}
-              value={nodes.some(n => n.type === 'heltec_v4') ? 0.05 : simLength}
-              disabled={nodes.some(n => n.type === 'heltec_v4')}
+              value={nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false) ? 0.05 : simLength}
+              disabled={nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false)}
               onChange={v => setSimLength(v)}
-                      className={`w-12 text-[11px] leading-none border-none bg-transparent focus:ring-0 text-right font-medium text-slate-900 dark:text-slate-100 p-0 ${nodes.some(n => n.type === 'heltec_v4') ? 'cursor-not-allowed' : ''}`}
-              title={nodes.some(n => n.type === 'heltec_v4') ? "Locked to 50ms transient slices in Hardware-in-the-Loop mode." : "Simulation duration in seconds"}
+                      className={`w-12 text-[11px] leading-none border-none bg-transparent focus:ring-0 text-right font-medium text-slate-900 dark:text-slate-100 p-0 ${nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false) ? 'cursor-not-allowed' : ''}`}
+              title={nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false) ? "Locked to 50ms transient slices in Hardware-in-the-Loop mode." : "Simulation duration in seconds"}
                     />
-            <span className="text-slate-500 dark:text-slate-400 leading-none">{nodes.some(n => n.type === 'heltec_v4') ? 's (HIL)' : 's'}</span>
+            <span className="text-slate-500 dark:text-slate-400 leading-none">{nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false) ? 's (HIL)' : 's'}</span>
           </div>
 
           {/* Resolution Block */}
-          <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ${nodes.some(n => n.type === 'heltec_v4') ? 'opacity-50 cursor-not-allowed' : ''}`}>
+          <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 ${nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false) ? 'opacity-50 cursor-not-allowed' : ''}`}>
             <label htmlFor="bottom-res" className="text-slate-500 dark:text-slate-400 font-semibold leading-none">
               Res:
             </label>
             <select
               id="bottom-res"
               value={simResolution}
-              disabled={nodes.some(n => n.type === 'heltec_v4')}
+              disabled={nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false)}
               onChange={e => setSimResolution(e.target.value as 'normal' | 'high')}
-              className={`bg-transparent border-none text-slate-900 dark:text-slate-100 text-[11px] leading-none focus:ring-0 font-medium cursor-pointer p-0 ${nodes.some(n => n.type === 'heltec_v4') ? 'cursor-not-allowed' : ''}`}
-              title={nodes.some(n => n.type === 'heltec_v4') ? "Locked in Hardware-in-the-Loop mode." : "Solver timestep resolution"}
+              className={`bg-transparent border-none text-slate-900 dark:text-slate-100 text-[11px] leading-none focus:ring-0 font-medium cursor-pointer p-0 ${nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false) ? 'cursor-not-allowed' : ''}`}
+              title={nodes.some(n => n.type === 'heltec_v4' && n.data?.hilEnabled !== false) ? "Locked in Hardware-in-the-Loop mode." : "Solver timestep resolution"}
             >
               <option value="normal" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300">Normal</option>
               <option value="high" className="bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300">High</option>

@@ -14,7 +14,7 @@ import type { PinRef } from './spice';
 import { pinLabel } from './erc';
 
 /** Node types that emit a `V` card, and so can drive a sweep. */
-export const AC_DRIVE_TYPES = new Set(['signalgen', 'acvoltage', 'voltage']);
+export const AC_DRIVE_TYPES = new Set(['signalgen', 'acvoltage', 'voltage', 'microphone']);
 
 const INSTRUMENT_TYPES = new Set(['scope', 'multimeter']);
 

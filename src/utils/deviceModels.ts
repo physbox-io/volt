@@ -411,6 +411,35 @@ export function resolveBjtParams(polarity: 'npn' | 'pnp', data: DeviceData): Res
   };
 }
 
+const BJT_VT = 0.0258649; // kT/q at ngspice nominal 27 °C (300.15 K)
+
+/**
+ * Estimates BJT collector current magnitude |Ic| (amperes) from SPICE node
+ * voltages (vc, vb, ve) using the Gummel-Poon transport equations matching
+ * `src/utils/netlist/parts/bjt.ts` (BR=3). Avoids the old `|Vce| / 50`
+ * placeholder that reported ~120 mA even when a transistor was cut off.
+ */
+export function estimateBjtCollectorCurrent(
+  polarity: 'npn' | 'pnp',
+  data: DeviceData,
+  vc: number,
+  vb: number,
+  ve: number,
+): number {
+  const { is, vaf, ikf } = resolveBjtParams(polarity, data);
+  const sign = polarity === 'pnp' ? -1 : 1;
+  const vbe = sign * (vb - ve);
+  const vbc = sign * (vb - vc);
+  const vce = sign * (vc - ve);
+
+  const ifwd = is * (Math.exp(Math.min(vbe / BJT_VT, 40)) - 1);
+  const irev = is * (Math.exp(Math.min(vbc / BJT_VT, 40)) - 1);
+  const qb = ikf > 0 && ifwd > 0 ? 0.5 * (1 + Math.sqrt(1 + (4 * ifwd) / ikf)) : 1;
+  const early = vaf > 0 ? Math.max(0.1, 1 + vce / vaf) : 1;
+  const ic = ((ifwd - irev) / qb) * early - irev / 3;
+  return Number.isFinite(ic) ? Math.abs(ic) : 0;
+}
+
 export interface ResolvedMosfetParams {
   vto: number; kp: number; lambda: number; rd: number; rs: number; cgs: string; cgd: string;
 }

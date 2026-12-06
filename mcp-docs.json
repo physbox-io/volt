@@ -79,7 +79,7 @@
     "circuit_stop_sim": "Stop the running SPICE simulation.",
     "circuit_toggle_probe": "Toggle probe mode (click a wire to inspect voltage).",
     "circuit_update_component": "Change one component in place: circuit_update_component(id, updates). Prefer this over circuit_set_nodes for an edit — set_nodes replaces every node, so anything that changed on the canvas between your read and your write is silently overwritten by your stale copy.\n\nupdates takes the node's own fields (position) and a `data` object that is MERGED, not replaced: { data: { label: '10k' } } changes the label and leaves the simulation output sitting beside it alone. id cannot be changed, and neither can type — a different part has different terminals and different data, so delete it and add the replacement.\n\nFor a transistor, MOSFET or op-amp, { data: { model: '2n3904' } } is enough to make it that part — the netlist resolves the model against the catalogue. See schema.spiceModels.\n\nFor a microcontroller's pins, package geometry or program, use circuit_define_mcu instead: an mcuConfig merged in through here leaves the node's packageId describing the old package, is not validated, and says nothing about the wires a renamed pin just stranded.",
-    "circuit_upload_audio": "Upload audio samples to a microphone node.",
+    "circuit_upload_audio": "Upload audio samples to a microphone node (`values` normalized -1..+1 with positive `sampleRate`, or `pwlData` array of `{ t, v }` points). Values are scaled by `0.05 * amplification` volts (default `amplification = 100` -> ±5V peak).",
     "circuit_validate_circuit": "Validate circuit node and wire connections and run the full Electrical Rules Check (ERC: missing ground, floating terminals, invalid handle IDs, shorted voltage sources, unpowered op-amps, inductor loops, LED series resistor checks, capacitor loops). Returns { ok, hasGround, errors, warnings, advisories, portToNet, connectedEdgeCount, nodeCount } where `ok` reflects `errors.length === 0` (also inspect `hasGround` and `warnings`)."
   },
   "schema": {
@@ -418,11 +418,32 @@
         }
       },
       "heltec_v4": {
-        "description": "Hardware-in-the-Loop (HIL) ESP32/CYD development board node connected via WebSocket.",
+        "description": "Hardware-in-the-Loop (HIL) ESP32/CYD development board node connected via WebSocket. Set `hilEnabled: false` to run offline SPICE transient simulation using `pinVoltages` without a physical board.",
         "parameters": {
           "ip": "string — IP address of local CYD/Heltec hardware board",
+          "hilEnabled": "boolean — true (default) runs live HIL over WebSocket; false runs offline SPICE simulation using pinVoltages",
           "hilExecutionMode": "'native' | 'memoized'",
-          "pins": "Record<string, 'digital_in' | 'digital_out' | 'analog_in' | 'analog_out'> — pin direction configuration"
+          "hilMemoizationEnabled": "boolean — enable slice result memoization during HIL runs",
+          "pins": "Record<string, 'digital_in' | 'digital_out' | 'analog_in' | 'analog_out'> — simulator-centric pin roles: 'analog_in'/'digital_in' drive the SPICE net from pinVoltages (1Ω output impedance); 'digital_out' is a 100kΩ SPICE load sampled to drive the real board",
+          "pinVoltages": "Record<string, number> — voltage (V) driven onto each '*_in' GPIO pin during offline SPICE runs or before hardware updates",
+          "isConnected": "boolean — read-only live WebSocket connection status"
+        }
+      },
+      "microphone": {
+        "description": "Audio input voltage source with 1kΩ output impedance. Supports uploaded PWL audio (`circuit_upload_audio`) and AC sweeps (`analysis: 'ac'`).",
+        "parameters": {
+          "amplification": "number — gain multiplier (default 100). Output voltage = value * 0.05 * amplification (e.g., value=1.0 at amplification=100 -> 5.0V peak)",
+          "pwlData": "{ t: number, v: number }[] — time-value samples (seconds, normalized -1..+1), set via circuit_upload_audio"
+        }
+      },
+      "speaker": {
+        "description": "Audio load transducer (default 8Ω) that captures transient waveforms for playback and `circuit_download_audio`.",
+        "parameters": {
+          "impedance": "number — load resistance in ohms (default 8)",
+          "outputTarget": "'browser' | 'cyd' — audio playback destination (default 'browser')",
+          "acCouple": "boolean — remove DC offset when exporting/playing audio",
+          "normalize": "boolean — normalize audio amplitude when exporting/playing",
+          "voltageScale": "number — full-scale voltage reference when normalize is false (default 5.0)"
         }
       },
       "opamp": {
