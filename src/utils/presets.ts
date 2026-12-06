@@ -341,7 +341,7 @@ export const mcuAnalogOut: CircuitPreset = {
   nodes: [
     { id: 'mcu1', type: 'mcu', position: { x: 100, y: 164 }, data: { label: 'Microcontroller', code: "pinMode('A0', 'OUTPUT');\n\n// Generate ~5Hz sine wave\nconst freq = 5;\nconst points = 20;\nconst dt = 1000 / (freq * points);\n\nwhile(true) {\n  for(let i=0; i<points; i++) {\n    const rad = (i / points) * 2 * Math.PI;\n    const val = (Math.sin(rad) + 1) * 127;\n    analogWrite('A0', val);\n    \n    // Log first period\n    if (millis() < 1000 / freq) {\n      Serial.println(`t=${millis().toFixed(0)} val=${val.toFixed(0)}`);\n    }\n    sleep(dt);\n  }\n}" } },
     { id: 'scope1', type: 'scope', position: { x: 400, y: 151.1 }, data: { label: 'A0 Output' } },
-    { id: 'g1', type: 'ground', position: { x: 400, y: 294.29999999999995 }, data: { label: 'GND' } },
+    { id: 'g1', type: 'ground', position: { x: 356, y: 332 }, data: { label: 'GND' } },
     { id: 'g2', type: 'ground', position: { x: 200, y: 350 }, data: { label: 'GND' } },
   ],
   edges: [
@@ -797,7 +797,8 @@ export const buckConverter: CircuitPreset = {
     { id: 'e-l1-c1',      source: 'l1',   target: 'c1',    sourceHandle: 'out',     targetHandle: 'in',  type: 'smoothstep' },
     { id: 'e-c1-rload',   source: 'c1',   target: 'rload', sourceHandle: 'in',      targetHandle: 'in',  type: 'smoothstep' },
     { id: 'e-c1-gnd',     source: 'c1',   target: 'g1',    sourceHandle: 'out',     targetHandle: 'in',  type: 'smoothstep' },
-    { id: 'e-rload-mm',   source: 'rload', target: 'mm1',  sourceHandle: 'out',     targetHandle: 'pos', type: 'smoothstep' },
+    { id: 'e-rload-gnd',  source: 'rload', target: 'g1',   sourceHandle: 'out',     targetHandle: 'in',  type: 'smoothstep' },
+    { id: 'e-rload-mm',   source: 'rload', target: 'mm1',  sourceHandle: 'in',      targetHandle: 'pos', type: 'smoothstep' },
     { id: 'e-mm-gnd',     source: 'mm1',  target: 'g1',    sourceHandle: 'neg',     targetHandle: 'in',  type: 'smoothstep' },
   ]
 };
@@ -1039,8 +1040,8 @@ export const sallenKeyFilter: CircuitPreset = {
     { id: 'pr2', type: 'powerrail', position: { x: 600, y: 320 }, data: { rail: '-12V', voltage: -12 } },
     { id: 'scope1', type: 'scope', position: { x: 800, y: 150 }, data: { label: 'SCOPE' } },
     { id: 'g1', type: 'ground', position: { x: 92, y: 300 }, data: { label: 'GND' } },
-    { id: 'g2', type: 'ground', position: { x: 516, y: 390 }, data: { label: 'GND' } },
-    { id: 'g3', type: 'ground', position: { x: 804, y: 300 }, data: { label: 'GND' } },
+    { id: 'g2', type: 'ground', position: { x: 512, y: 390 }, data: { label: 'GND' } },
+    { id: 'g3', type: 'ground', position: { x: 756, y: 332 }, data: { label: 'GND' } },
   ],
   edges: [
     { id: 'e-sg1-r1', source: 'sg1', target: 'r1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
@@ -1520,8 +1521,8 @@ Serial.println("CC1101 Initialized ready for RF TX/RX");
       { id: 'r2', type: 'resistor', position: { x: 180, y: 240 }, data: { label: '3.3k', resistance: 3300, orientation: 'vertical' } },
       { id: 'cb', type: 'capacitor', position: { x: 240, y: 240 }, data: { label: '100n', capacitance: '100n', orientation: 'vertical' } },
       { id: 'q1', type: 'npn', position: { x: 320, y: 180 }, data: { label: '2N3904', model: '2n3904' } },
-      { id: 're', type: 'resistor', position: { x: 320, y: 280 }, data: { label: '1k', resistance: 1000, orientation: 'vertical' } },
-      { id: 'l1', type: 'inductor', position: { x: 320, y: 80 }, data: { label: '100uH', inductance: '100u', dcr: 1, ic: 1e-4, orientation: 'vertical' } },
+      { id: 're', type: 'resistor', position: { x: 332, y: 280 }, data: { label: '1k', resistance: 1000, orientation: 'vertical' } },
+      { id: 'l1', type: 'inductor', position: { x: 332, y: 80 }, data: { label: '100uH', inductance: '100u', dcr: 1, ic: 1e-4, orientation: 'vertical' } },
       { id: 'c1', type: 'capacitor', position: { x: 420, y: 140 }, data: { label: '2n', capacitance: '2n', orientation: 'vertical' } },
       { id: 'c2', type: 'capacitor', position: { x: 420, y: 240 }, data: { label: '2n', capacitance: '2n', orientation: 'vertical' } },
       { id: 'ccpl', type: 'capacitor', position: { x: 500, y: 120 }, data: { label: '220p', capacitance: '220p' } },

@@ -50,6 +50,8 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
     case 'speaker':
     case 'microphone':
       return { width: 64, height: 48 };
+    case 'scope':
+      return { width: 220, height: 160 };
     case 'timer555':
       return { width: 128, height: 156 };
     // The registry spells these `dff`, `npn` and `pmos` — the old
@@ -998,9 +1000,11 @@ export function getSchematicPath({
     }
   }
 
-  // Fallback to step-path router if A* fails
-  const dx = Math.abs(targetX - sourceX);
-  const dy = Math.abs(targetY - sourceY);
+  // Fallback to step-path router if A* fails (still clamp endpoints onto their pins)
+  const spFallback = clampToPin(nodes || [], sourceX, sourceY, sourcePosition, sourceId);
+  const tpFallback = clampToPin(nodes || [], targetX, targetY, targetPosition, targetId);
+  const dx = Math.abs(tpFallback.x - spFallback.x);
+  const dy = Math.abs(tpFallback.y - spFallback.y);
 
   let maxOffset = sourceOffset;
   if (sourcePosition === 'left' || sourcePosition === 'right') {
@@ -1056,12 +1060,12 @@ export function getSchematicPath({
   for (const shiftMultiplier of candidateOrder) {
     const offset = computeOffset(shiftMultiplier);
     const [path] = getSmoothStepPath({
-      sourceX,
-      sourceY,
+      sourceX: spFallback.x,
+      sourceY: spFallback.y,
       sourcePosition: sourcePosition as Position,
       targetPosition: targetPosition as Position,
-      targetX,
-      targetY,
+      targetX: tpFallback.x,
+      targetY: tpFallback.y,
       borderRadius: 0,
       offset,
     });
@@ -1086,24 +1090,25 @@ export function getSchematicPath({
  * (instrument cards like the signal generator) attach inside the box and are
  * left alone.
  */
+/** Fixed-size schematic symbols whose CSS box always matches `getNodeDimensions`. */
+const EXACT_SYMBOL_TYPES = new Set([
+  'resistor', 'capacitor', 'inductor', 'diode', 'zener', 'led', 'switch',
+  'voltage', 'acvoltage', 'currentsource', 'ground', 'powerrail',
+  'npn', 'pnp', 'nmos', 'pmos', 'njf', 'pjf', 'opamp',
+  'transformer', 'tline', 'rf_mixer', 'rf_source', 'antenna_tx',
+  'varcap', 'varactor', 'crystal', 'jumper', 'via', 'potentiometer', 'ldr',
+]);
+
 function clampToPin(nodes: Node[], x: number, y: number, pos: string, id?: string): Point {
   const n = id ? nodes.find((q: Node) => q.id === id) : null;
   if (!n) return { x, y };
-  /*
-   * Only ever clamp against a box React Flow has actually measured.
-   *
-   * The fallback table is a rough guide for layout code that has no rendered
-   * node to ask, and it has no entry for most of the instrument cards — a
-   * signal generator, 88px wide and about twice as tall as the 48x32 default,
-   * came back as 48x32. Clamping to that put the ground wire's endpoint a third
-   * of the way up the inside of the card, so the wire ran horizontally across
-   * the middle of the part and stopped short of the pin it belonged to, which
-   * is the break that shows up whenever a node is moved and its measurement is
-   * momentarily unavailable. An unclamped endpoint is a couple of px out; a
-   * wrongly clamped one is halfway into the symbol.
-   */
-  const w = n.measured?.width;
-  const h = n.measured?.height;
+  let w = n.measured?.width;
+  let h = n.measured?.height;
+  if ((!w || !h) && n.type && EXACT_SYMBOL_TYPES.has(n.type)) {
+    const dim = getNodeDimensions(n.type, n.data);
+    w = dim.width;
+    h = dim.height;
+  }
   if (!w || !h) return { x, y };
   // Pull an endpoint that overshoots back onto the pin. Endpoints that sit
   // inside their node are left alone: the instrument cards attach inside their

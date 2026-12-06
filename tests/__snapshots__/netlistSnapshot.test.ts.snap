@@ -602,8 +602,8 @@ D_d1 0 N3 DIODE_MODEL_d1
 .model DIODE_MODEL_d1 D(IS=1e-14 RS=0.1 N=0.4285714285714286)
 L_l1 N3 N5 2mH
 C_c1 N5 0 1000uF
-R_rload N5 N6 5R
-R_mm1 N6 0 1G
+R_rload N5 0 5R
+R_mm1 N5 0 1G
 .save all
 .ac dec 20 10 100000
 .end
@@ -620,8 +620,8 @@ D_d1 0 N3 DIODE_MODEL_d1
 .model DIODE_MODEL_d1 D(IS=1e-14 RS=0.1 N=0.4285714285714286)
 L_l1 N3 N5 2mH
 C_c1 N5 0 1000uF
-R_rload N5 N6 5R
-R_mm1 N6 0 1G
+R_rload N5 0 5R
+R_mm1 N5 0 1G
 .save all
 .op
 .end
@@ -638,8 +638,8 @@ D_d1 0 N3 DIODE_MODEL_d1
 .model DIODE_MODEL_d1 D(IS=1e-14 RS=0.1 N=0.4285714285714286)
 L_l1 N3 N5 2mH
 C_c1 N5 0 1000uF
-R_rload N5 N6 5R
-R_mm1 N6 0 1G
+R_rload N5 0 5R
+R_mm1 N5 0 1G
 .save all
 .tran 1m 0.05s 0 50u
 .end
@@ -656,8 +656,8 @@ D_d1 0 N3 DIODE_MODEL_d1
 .model DIODE_MODEL_d1 D(IS=1e-14 RS=0.1 N=0.4285714285714286)
 L_l1 N3 N5 2mH IC=1.000000e-3
 C_c1 N5 0 1000uF
-R_rload N5 N6 5R
-R_mm1 N6 0 1G
+R_rload N5 0 5R
+R_mm1 N5 0 1G
 .save all
 .ic V(n1)=1.250000
 .tran 0.05m 0.04s 0 0.05m uic

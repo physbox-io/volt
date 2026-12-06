@@ -122,4 +122,25 @@ describe('preset pins line up', () => {
       expect(offenders).toEqual([]);
     },
   );
+
+  it.each(Object.keys(presets).filter(k => (presets[k].nodes ?? []).length > 0))(
+    '%s has no ground symbol overlapping a scope card',
+    key => {
+      const nodes = presets[key].nodes ?? [];
+      const scopes = nodes.filter(n => n.type === 'scope');
+      const grounds = nodes.filter(n => n.type === 'ground');
+      const hits: string[] = [];
+      for (const s of scopes) {
+        for (const g of grounds) {
+          if (
+            g.position.x < s.position.x + 220 && g.position.x + 24 > s.position.x &&
+            g.position.y < s.position.y + 160 && g.position.y + 24 > s.position.y
+          ) {
+            hits.push(`${g.id} (${g.position.x},${g.position.y}) overlaps ${s.id} (${s.position.x},${s.position.y})`);
+          }
+        }
+      }
+      expect(hits).toEqual([]);
+    },
+  );
 });
