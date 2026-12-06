@@ -33,6 +33,7 @@ export function MicrophoneNode({ id, data }: NodeProps<Node<MicrophoneNodeData>>
   const mediaRecorder = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const autoStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startingRef = useRef(false);
   const chunks = useRef<Blob[]>([]);
   const { setNodes } = useReactFlow();
 
@@ -47,8 +48,13 @@ export function MicrophoneNode({ id, data }: NodeProps<Node<MicrophoneNodeData>>
 
   useEffect(() => () => {
     clearAutoStop();
-    if (mediaRecorder.current && mediaRecorder.current.state === 'recording') {
-      try { mediaRecorder.current.stop(); } catch { /* ignore */ }
+    if (mediaRecorder.current) {
+      mediaRecorder.current.ondataavailable = null;
+      mediaRecorder.current.onstop = null;
+      if (mediaRecorder.current.state === 'recording') {
+        try { mediaRecorder.current.stop(); } catch { /* ignore */ }
+      }
+      mediaRecorder.current = null;
     }
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
@@ -71,6 +77,8 @@ export function MicrophoneNode({ id, data }: NodeProps<Node<MicrophoneNodeData>>
       }
       setIsRecording(false);
     } else {
+      if (startingRef.current) return;
+      startingRef.current = true;
       clearAutoStop();
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -136,6 +144,8 @@ export function MicrophoneNode({ id, data }: NodeProps<Node<MicrophoneNodeData>>
         }, recordMs);
       } catch (err) {
         console.error('Mic access denied', err);
+      } finally {
+        startingRef.current = false;
       }
     }
   };

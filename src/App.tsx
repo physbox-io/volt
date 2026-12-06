@@ -92,6 +92,10 @@ const NETLIST_FIELDS = [
   'threshold', 'hysteresis', 'high', 'low',
   'driverModel', 'enclosure', 're', 'le', 'bl', 'mms', 'cms', 'rms', 'sd',
   'boxVolume', 'portLength', 'portRadius', 'boxLeakQ',
+  'carrierFreqHz', 'scaledCarrierHz', 'signalLevelDbm', 'modFreqHz', 'modDepth',
+  'freqDevHz', 'noiseFloorDbmHz', 'noiseEnabled', 'pathLossDb', 'sourceImpedanceOhm',
+  'antennaType', 'antennaFreqHz', 'symbolRateHz', 'constellation', 'conversionLossDb',
+  'z0', 'td', 'tdNs', 'minCapacitance', 'maxCapacitance', 'dcr', 'ic', 'model',
 ] as const;
 
 function fingerprintPwl(pts: unknown[]): string {
