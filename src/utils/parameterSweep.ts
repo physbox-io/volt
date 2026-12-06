@@ -160,7 +160,7 @@ export function buildSweepableTargets(
       const totalR = parseEngValue(String(d.label || '10k')) ?? 10000;
       add('resistance', 'End-to-end R', 'Ω', totalR > 0 ? totalR : 10000, 'log', 2);
     } else if (type === 'voltage') {
-      const val = readNum(d.voltage) ?? parseEngValue(String(d.label || '5')) ?? 5;
+      const val = readNum(d.voltage) ?? readNum(d.value) ?? parseEngValue(String(d.label || '5')) ?? 5;
       add('voltage', 'DC voltage', 'V', val, 'linear', 3);
     } else if (type === 'currentsource') {
       const val = parseEngValue(String(d.label || '10m')) ?? 0.01;

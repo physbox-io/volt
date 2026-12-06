@@ -210,7 +210,18 @@ export function runErc({ nodes, pins, portToNet, nameOf }: ErcInput): Advisory[]
   }
 
   // ── 2. Terminals with nothing on them ────────────────────────────────
-  const floatingPins = pins.filter(p => !p.connected && !isIgnored(nodeById.get(p.nodeId), p.handleId));
+  // Multi-pin MCUs (Arduino Nano, ESP32, Pico, Heltec) almost always leave
+  // most GPIOs unused, and they already carry internal pull-downs on every IO.
+  // Suppress per-pin floating warnings for an MCU that has at least one wired pin.
+  const connectedMcuIds = new Set(
+    pins.filter(p => p.connected && (p.nodeType === 'mcu' || p.nodeType === 'heltec_v4')).map(p => p.nodeId),
+  );
+  const floatingPins = pins.filter(
+    p =>
+      !p.connected &&
+      !isIgnored(nodeById.get(p.nodeId), p.handleId) &&
+      !connectedMcuIds.has(p.nodeId),
+  );
   for (const p of floatingPins) {
     out.push({
       id: `erc:floating:${p.nodeId}:${p.handleId}`,

@@ -19,15 +19,22 @@ export const RUN_READINGS = [
 const NOT_EDITS = [...RUN_READINGS, 'brightness', 'isExploded', 'selected'];
 
 /** A node's data without its run readings. */
-export function withoutRunReadings(data: Record<string, unknown>): Record<string, unknown> {
+export function withoutRunReadings(data: Record<string, unknown>, nodeType?: string): Record<string, unknown> {
   const kept = { ...data };
-  for (const key of RUN_READINGS) delete kept[key];
+  for (const key of RUN_READINGS) {
+    // On a powerrail node, `voltage` is the user-configured rail potential, not a run reading.
+    if (key === 'voltage' && nodeType === 'powerrail') continue;
+    delete kept[key];
+  }
   return kept;
 }
 
 /** A node's data as the undo history compares it: only what someone drew or set. */
-export function editableData(data: Record<string, unknown>): Record<string, unknown> {
+export function editableData(data: Record<string, unknown>, nodeType?: string): Record<string, unknown> {
   const kept = { ...data };
-  for (const key of NOT_EDITS) delete kept[key];
+  for (const key of NOT_EDITS) {
+    if (key === 'voltage' && nodeType === 'powerrail') continue;
+    delete kept[key];
+  }
   return kept;
 }

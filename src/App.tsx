@@ -575,6 +575,8 @@ export default function App() {
 
   /** True while a solve is in flight, so live re-runs queue instead of piling up. */
   const simInFlightRef = useRef(false);
+  const autoRerunTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSimOptsRef = useRef<{ simLength?: number; simResolution?: 'normal' | 'high' } | undefined>(undefined);
 
   const runSimulation = async (
     nodesOverride?: Node[],
@@ -583,6 +585,10 @@ export default function App() {
     simOptions?: { simLength?: number; simResolution?: 'normal' | 'high' }
   ) => {
     const seq = ++simSeqRef.current;
+    if (autoRerunTimerRef.current) {
+      clearTimeout(autoRerunTimerRef.current);
+      autoRerunTimerRef.current = null;
+    }
     simInFlightRef.current = true;
     const activeEdges = edgesOverride || edges;
     const activeSimLength =
@@ -593,6 +599,13 @@ export default function App() {
       simOptions?.simResolution === 'high' || simOptions?.simResolution === 'normal'
         ? simOptions.simResolution
         : simResolution;
+    if (typeof simOptions?.simLength === 'number' && Number.isFinite(simOptions.simLength) && simOptions.simLength > 0 && simOptions.simLength !== simLength) {
+      setSimLength(simOptions.simLength);
+    }
+    if ((simOptions?.simResolution === 'high' || simOptions?.simResolution === 'normal') && simOptions.simResolution !== simResolution) {
+      setSimResolution(simOptions.simResolution);
+    }
+    lastSimOptsRef.current = { simLength: activeSimLength, simResolution: activeSimResolution };
     try {
       const baseNodes = nodesOverride || nodes;
       const currentNodes = baseNodes.map(n => n.type === 'mcu' ? { ...n, data: { ...n.data, state: undefined } } : n);
@@ -728,6 +741,12 @@ export default function App() {
             const curArr = lBranch.voltage_levels.map(v => Math.abs(v));
             newNode.data = { ...newNode.data, current_array: curArr, time_points: lBranch.timestamps_ms };
           }
+        } else if (n.type === 'dcmotor') {
+          const mBranch = findGraph(`i(l_${n.id}_p1)`);
+          if (mBranch) {
+            const curArr = mBranch.voltage_levels.map(v => Math.abs(v));
+            newNode.data = { ...newNode.data, current_array: curArr, time_points: mBranch.timestamps_ms };
+          }
         } else if (n.type === 'capacitor' && v1G && v2G) {
           const C = parseEngValue(String(n.data.label || '10u')) || 1e-5;
           const ts = v1G.timestamps_ms;
@@ -793,6 +812,11 @@ export default function App() {
           let R = 1000;
           if (n.type === 'resistor') {
             R = parseEngValue(String(n.data.label || '1k')) || 1000;
+          } else if (n.type === 'potentiometer') {
+            R = parseEngValue(String(n.data.label || '10k')) || 10000;
+          } else if (n.type === 'speaker') {
+            const imp = Number(n.data.impedance);
+            R = Number.isFinite(imp) && imp > 0 ? imp : 8;
           } else if (n.type === 'switch') {
             const isOpen = n.data.isOpen !== false;
             R = isOpen ? 1e12 : 0.01; 
@@ -896,10 +920,7 @@ export default function App() {
               if (timePoints.length === 0) timePoints = segGraph.timestamps_ms;
               const diffs = segGraph.voltage_levels.map((v, i) => v - (commonGraph ? commonGraph.voltage_levels[i] : 0));
               segmentVoltageArrays[s] = diffs;
-              
-              let peak = 0;
-              diffs.forEach(d => { if (Math.abs(d) > Math.abs(peak)) peak = d; });
-              segmentVoltages[s] = peak;
+              segmentVoltages[s] = diffs.length > 0 ? diffs[diffs.length - 1] : 0;
             } else {
               segmentVoltages[s] = 0;
               segmentVoltageArrays[s] = [];
@@ -1045,7 +1066,7 @@ export default function App() {
       if (rerunPendingRef.current) {
         rerunPendingRef.current = false;
         if (isSimulatingRef.current && !hilRunningRef.current) {
-          setTimeout(() => void runSimulationRef.current(), 0);
+          setTimeout(() => void runSimulationRef.current(undefined, undefined, undefined, lastSimOptsRef.current), 0);
         }
       }
     }
@@ -1069,7 +1090,7 @@ export default function App() {
     // drawn, which reset does not change.
     setRunAdvisories([]);
     setRatingAdvisories([]);
-    setNodes(nds => nds.map(n => ({ ...n, data: withoutRunReadings(n.data as Record<string, unknown>) })));
+    setNodes(nds => nds.map(n => ({ ...n, data: withoutRunReadings(n.data as Record<string, unknown>, n.type) })));
     setEdges(eds => eds.map(e => {
       if (!e.data) return e;
       const { current_array: _ca, time_points: _tp, ...kept } = e.data as Record<string, unknown>;
@@ -1188,15 +1209,20 @@ export default function App() {
     // A linked run reads values live each slice, so it needs no re-run either.
     if (!isSimulatingRef.current || hilRunningRef.current || meshLink.runningRef.current) return;
     const t = setTimeout(() => {
+      autoRerunTimerRef.current = null;
       if (!isSimulatingRef.current || hilRunningRef.current || meshLink.runningRef.current) return;
       if (simInFlightRef.current) {
         // A solve is already running; take the newest values when it lands.
         rerunPendingRef.current = true;
         return;
       }
-      void runSimulation();
+      void runSimulation(undefined, undefined, undefined, lastSimOptsRef.current);
     }, 250);
-    return () => clearTimeout(t);
+    autoRerunTimerRef.current = t;
+    return () => {
+      clearTimeout(t);
+      if (autoRerunTimerRef.current === t) autoRerunTimerRef.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [netlistSignature]);
 

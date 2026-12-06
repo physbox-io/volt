@@ -142,9 +142,17 @@ describe('right column numbering direction', () => {
     expect(padFor('heltec_v4', 'RST').y).toBeCloseTo(padFor('heltec_v4', 'GPIO_18').y, 3);
   });
 
-  it('runs a Nano and an ESP32 DevKit down both columns', () => {
-    expect(padFor('arduino_nano', 'D13').y).toBeCloseTo(padFor('arduino_nano', 'TX').y, 3);
-    expect(padFor('esp32_devkit', '3V3').y).toBeCloseTo(padFor('esp32_devkit', 'EN').y, 3);
+  it('uses counter-clockwise numbering for Nano and ESP32 DevKit', () => {
+    // Arduino Nano: pin 1 (TX) faces pin 30 (VIN) at the USB end;
+    // pin 15 (D12) faces pin 16 (D13) at the ICSP end.
+    expect(padFor('arduino_nano', 'VIN').y).toBeCloseTo(padFor('arduino_nano', 'TX').y, 3);
+    expect(padFor('arduino_nano', 'D13').y).toBeCloseTo(padFor('arduino_nano', 'D12').y, 3);
+    expect(padFor('arduino_nano', 'D13').y).toBeLessThan(padFor('arduino_nano', 'TX').y);
+
+    // 30-pin ESP32 DevKit: pin 1 (EN) faces pin 30 (G23); pin 15 (VIN) faces pin 16 (3V3).
+    expect(padFor('esp32_devkit', 'G23').y).toBeCloseTo(padFor('esp32_devkit', 'EN').y, 3);
+    expect(padFor('esp32_devkit', '3V3').y).toBeCloseTo(padFor('esp32_devkit', 'VIN').y, 3);
+    expect(padFor('esp32_devkit', '3V3').y).toBeLessThan(padFor('esp32_devkit', 'EN').y);
   });
 
   it('keeps counter-clockwise numbering for a Pico and a DIP', () => {

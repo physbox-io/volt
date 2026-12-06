@@ -61,7 +61,7 @@ export function useCircuitHistory({ nodes, edges, isSimulating, stopSimulation, 
       id: n.id,
       type: n.type,
       position: { x: Math.round(n.position?.x ?? 0), y: Math.round(n.position?.y ?? 0) },
-      data: editableData(n.data)
+      data: editableData(n.data, n.type)
     }));
     const cleanNewEdges = newEdges.map(e => ({
       id: e.id,
@@ -78,7 +78,7 @@ export function useCircuitHistory({ nodes, edges, isSimulating, stopSimulation, 
         id: n.id,
         type: n.type,
         position: { x: Math.round(n.position?.x ?? 0), y: Math.round(n.position?.y ?? 0) },
-        data: editableData(n.data)
+        data: editableData(n.data, n.type)
       }));
       const cleanLastEdges = lastState.edges.map(e => ({
         id: e.id,

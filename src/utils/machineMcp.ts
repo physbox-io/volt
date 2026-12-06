@@ -370,3 +370,33 @@ export function createVoltMachineHandlers(): Record<
     },
   };
 }
+
+const INTERNAL_TO_MCP_TOOL: Record<string, string> = {
+  run_job: 'circuit_mill_pcb',
+  frame_job: 'circuit_machine_frame_job',
+  probe_surface: 'circuit_machine_probe_surface',
+  resume_from_line: 'circuit_machine_resume_from_line',
+  zero_xy: 'circuit_machine_zero_xy',
+  zero_z: 'circuit_machine_zero_z',
+  goto_origin: 'circuit_machine_goto_origin',
+  jog: 'circuit_machine_jog',
+  home: 'circuit_machine_home',
+  unlock: 'circuit_machine_unlock',
+  arm: 'circuit_machine_arm',
+};
+
+/**
+ * Rewrites shared @physbox-io/machining error messages so Volt MCP callers
+ * see exact `circuit_*` tool names and clear non-circular refusal wording.
+ */
+export function formatMachineError(cmd: string, message: string): string {
+  if (cmd === 'MACHINE_ARM' && /not armed, so "arm" was refused/i.test(message)) {
+    return 'The machine cannot be armed remotely by an agent — ask the person at the machine to click ARM in the app.';
+  }
+  let out = message.replace(/\bcall machine_connect\b/g, 'call circuit_machine_connect');
+  out = out.replace(/so "([a-z_]+)" was refused/g, (_m, verb: string) => {
+    const tool = INTERNAL_TO_MCP_TOOL[verb] ?? `circuit_machine_${verb}`;
+    return `so "${tool}" was refused`;
+  });
+  return out;
+}

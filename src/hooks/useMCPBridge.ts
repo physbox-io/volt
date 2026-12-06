@@ -16,7 +16,7 @@ import { layoutForCircuit } from '../utils/pcbLayoutStore';
 import type { NoteCard } from './useNoteCards';
 import { DEFAULT_PCB_OPTIONS, type PcbOptions } from '../utils/pcbExporter';
 import { encodeMeshPcbHandoff, layoutToMeshSpec } from '../utils/meshPcbHandoff';
-import { createVoltMachineHandlers, setCurrentCircuit } from '../utils/machineMcp';
+import { createVoltMachineHandlers, formatMachineError, setCurrentCircuit } from '../utils/machineMcp';
 import { generateSpiceNetlist } from '../utils/spice';
 import { runErc } from '../utils/erc';
 import { assignDesignators, getNodeDefaultName } from '../utils/nodeNaming';
@@ -232,9 +232,13 @@ function downsamplePwl(arr: unknown[] | undefined, maxPoints: number): unknown[]
 function summarizeSimResult(simRes: unknown): Record<string, unknown> {
   if (!simRes || typeof simRes !== 'object') return { ok: true };
   const r = simRes as Record<string, unknown>;
-  const raw = r.rawResult as { graphs?: Array<{ timestamps_ms?: number[] }> } | undefined;
+  const raw = r.rawResult as {
+    graphs?: Array<{ timestamps_ms?: number[] }>;
+    data?: Array<{ values?: number[] }>;
+  } | undefined;
   const firstGraph = Array.isArray(raw?.graphs) ? raw.graphs[0] : undefined;
-  const ts = firstGraph?.timestamps_ms;
+  const tsMs = firstGraph?.timestamps_ms;
+  const timeSec = Array.isArray(raw?.data) && Array.isArray(raw.data[0]?.values) ? raw.data[0].values : undefined;
   const summary: Record<string, unknown> = {
     ok: r.ok !== false,
   };
@@ -245,10 +249,14 @@ function summarizeSimResult(simRes: unknown): Record<string, unknown> {
   if (r.ercAdvisories !== undefined) summary.ercAdvisories = r.ercAdvisories;
   if (r.ratingAdvisories !== undefined) summary.ratingAdvisories = r.ratingAdvisories;
   if (r.runAdvisories !== undefined) summary.runAdvisories = r.runAdvisories;
-  if (Array.isArray(ts) && ts.length > 0) {
-    summary.sampleCount = ts.length;
-    summary.tStartMs = ts[0];
-    summary.tEndMs = ts[ts.length - 1];
+  if (Array.isArray(tsMs) && tsMs.length > 0) {
+    summary.sampleCount = tsMs.length;
+    summary.tStartMs = tsMs[0];
+    summary.tEndMs = tsMs[tsMs.length - 1];
+  } else if (timeSec && timeSec.length > 0) {
+    summary.sampleCount = timeSec.length;
+    summary.tStartMs = timeSec[0] * 1000;
+    summary.tEndMs = timeSec[timeSec.length - 1] * 1000;
   }
   return summary;
 }
@@ -478,7 +486,8 @@ export function useMCPBridge(props: BridgeProps) {
           // Returned rather than thrown: a refusal is an answer the agent has to
           // read and act on — arm the machine, fix the board, re-probe — and an
           // exception here would surface as a bridge fault instead.
-          return { ok: false, error: e instanceof Error ? e.message : String(e) };
+          const rawErr = e instanceof Error ? e.message : String(e);
+          return { ok: false, error: formatMachineError(cmd, rawErr) };
         }
       }
 
@@ -520,6 +529,12 @@ export function useMCPBridge(props: BridgeProps) {
             ? { simLength: msg.simLength, simResolution: msg.simResolution }
             : undefined;
           const simRes = await runSimulation(p.current.nodes, undefined, p.current.edges, simOpts);
+          if (simRes && typeof simRes === 'object') {
+            const r = simRes as { nodes?: Node[]; edges?: Edge[] };
+            if (Array.isArray(r.nodes) && Array.isArray(r.edges)) {
+              p.current = { ...p.current, nodes: r.nodes, edges: r.edges };
+            }
+          }
           return summarizeSimResult(simRes);
         }
 
@@ -824,6 +839,33 @@ export function useMCPBridge(props: BridgeProps) {
           }
 
           const { data: dataUpdates, ...nodeUpdates } = updates as Record<string, unknown>;
+          const ALLOWED_NODE_KEYS = new Set([
+            'position', 'type', 'selected', 'style', 'className', 'zIndex',
+            'hidden', 'draggable', 'selectable', 'connectable', 'parentId', 'extent', 'expandParent',
+          ]);
+          const unknownTopKeys = Object.keys(nodeUpdates).filter(k => !ALLOWED_NODE_KEYS.has(k));
+          if (unknownTopKeys.length > 0) {
+            return {
+              ok: false,
+              error: `Unknown top-level key(s) in updates: ${unknownTopKeys.join(', ')}. Component settings belong inside updates.data (e.g. { data: { ${unknownTopKeys[0]}: ... } }).`,
+            };
+          }
+          if ('position' in nodeUpdates) {
+            const pos = nodeUpdates.position as Record<string, unknown> | null | undefined;
+            if (
+              !pos || typeof pos !== 'object' || Array.isArray(pos) ||
+              typeof pos.x !== 'number' || !Number.isFinite(pos.x) ||
+              typeof pos.y !== 'number' || !Number.isFinite(pos.y)
+            ) {
+              return {
+                ok: false,
+                error: "updates.position must be canvas coordinates { x: number, y: number }. To change a potentiometer's wiper setting, pass updates.data.position.",
+              };
+            }
+          }
+          if (dataUpdates !== undefined && (!dataUpdates || typeof dataUpdates !== 'object' || Array.isArray(dataUpdates))) {
+            return { ok: false, error: 'updates.data must be an object of component fields' };
+          }
           const applyUpdate = (nds: Node[]) => nds.map(n =>
             n.id === id
               ? {
@@ -1362,7 +1404,12 @@ export function useMCPBridge(props: BridgeProps) {
             }));
           }
           if (msg.includeTraces) {
-            out.traces = result.traces.map(t => ({ netId: t.netId, width: t.width, points: t.points }));
+            out.traces = result.traces.map(t => ({
+              netId: t.netId,
+              layer: t.layer ?? 'top',
+              width: t.width,
+              points: t.points,
+            }));
           }
           return out;
         }
@@ -1375,12 +1422,34 @@ export function useMCPBridge(props: BridgeProps) {
          */
         case 'GET_PCB_PREVIEW': {
           if (nodes.length === 0) return { ok: false, error: 'The canvas is empty — there is no board to photograph' };
-          const view = msg.view === 'component' ? 'component' : 'copper';
+          const rawView = msg.view === undefined ? 'copper' : String(msg.view);
+          const VALID_VIEWS = new Set(['copper', 'component', 'bottom', 'composite']);
+          if (!VALID_VIEWS.has(rawView)) {
+            return {
+              ok: false,
+              error: `Unknown preview view '${rawView}'. Expected one of: copper, component, bottom, composite.`,
+            };
+          }
+          const view = rawView as 'copper' | 'component' | 'bottom' | 'composite';
           const overrides = (msg.options ?? {}) as Partial<PcbOptions>;
           const result = layoutForCircuit(nodes, edges, overrides);
           if (result.error) return { ok: false, error: result.error };
 
-          let svg = view === 'component' ? result.svgComponentSide : result.svg;
+          if ((view === 'bottom' || view === 'composite') && !result.svgBottomSide) {
+            return {
+              ok: false,
+              error: `Preview view '${view}' requires a 2-layer board (pass options: { layers: 2 }).`,
+            };
+          }
+
+          let svg =
+            view === 'component'
+              ? result.svgComponentSide
+              : view === 'bottom'
+                ? result.svgBottomSide!
+                : view === 'composite'
+                  ? (result.svgComposite ?? result.svg)
+                  : result.svg;
           if (msg.padNumbers === false) svg = svg.replace(/<g class="pcb-pad-numbers"[\s\S]*?<\/g>\n/, '');
 
           // The SVG sizes itself to its container, so it has to be given

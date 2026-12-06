@@ -1768,7 +1768,52 @@ export function boardShapingOptions(options: Partial<PcbOptions>): Partial<PcbOp
   // differs between the machine that laid a board out and the one reopening
   // it, which is the entire point of being able to save one.
   delete geometry.routingBudgetMs;
+  // Rub-out clearing is applied in finishLayout() after placement and routing,
+  // so toggling it reuses the exact same board without re-routing.
+  delete geometry.rubOutClearing;
   return geometry as Partial<PcbOptions>;
+}
+
+/**
+ * Validates machining/geometry options before placement or routing runs.
+ * Returns an actionable error string when an option is non-positive or out of range,
+ * or null when valid.
+ */
+export function validatePcbOptions(options: Partial<PcbOptions>): string | null {
+  const positiveFields: Array<keyof PcbOptions> = [
+    'boardWidthMm',
+    'boardHeightMm',
+    'traceWidthMm',
+    'clearanceMm',
+    'vBitAngleDeg',
+    'vBitTipMm',
+    'routingGridMm',
+    'profileToolDiaMm',
+    'cutFeedrate',
+    'travelFeedrate',
+    'plungeFeedrate',
+    'drillFeedrate',
+    'boardThicknessMm',
+    'zStepdown',
+    'viaPadMm',
+    'viaDrillMm',
+  ];
+  for (const field of positiveFields) {
+    const val = options[field];
+    if (val !== undefined && (typeof val !== 'number' || !Number.isFinite(val) || val <= 0)) {
+      return `Invalid PCB option '${field}': must be a positive finite number (got ${String(val)}).`;
+    }
+  }
+  if (options.layers !== undefined && options.layers !== 1 && options.layers !== 2) {
+    return `Invalid PCB option 'layers': must be 1 or 2 (got ${String(options.layers)}).`;
+  }
+  if (
+    options.routingBudgetMs !== undefined &&
+    (typeof options.routingBudgetMs !== 'number' || !Number.isFinite(options.routingBudgetMs) || options.routingBudgetMs < 0)
+  ) {
+    return `Invalid PCB option 'routingBudgetMs': must be a non-negative finite number (got ${String(options.routingBudgetMs)}).`;
+  }
+  return null;
 }
 
 /**
@@ -1811,6 +1856,10 @@ export function generatePcbLayout(
   onProgress?: (p: LayoutProgress) => void
 ): PcbLayoutResult {
   const options: PcbOptions = { ...DEFAULT_PCB_OPTIONS, ...userOptions };
+  const optionError = validatePcbOptions(userOptions ?? {});
+  if (optionError) {
+    return emptyResult(options, optionError);
+  }
   const warnings: string[] = [];
   const violations: DrcViolation[] = [];
 
@@ -2000,7 +2049,8 @@ export function generatePcbLayout(
     // through every structured candidate and a few hundred random ones, a
     // large one gets the structured candidates it has time for, in the order
     // above, and the preview stays responsive either way.
-    const scoreDeadline = Date.now() + Math.max(1000, Math.max(0, options.routingBudgetMs) * 0.5);
+    const budget = Math.max(0, options.routingBudgetMs);
+    const scoreDeadline = Date.now() + (budget > 0 ? Math.min(4000, Math.max(200, budget * 0.25)) : 0);
     const shortlist: { seed: PlacementSeed; trial: PlacementInput[]; spread: number; score: number }[] = [];
     for (let k = 0; k < candidateCount + structured.length; k++) {
       if (Date.now() > scoreDeadline) break;
@@ -2032,7 +2082,7 @@ export function generatePcbLayout(
     // Refine the best few by hill-climbing: move one part at a time, keep the
     // move if the score improves. Scoring is cheap next to routing.
     const refined: typeof shortlist = [];
-    const refineEachMs = 1500 / Math.max(1, routeTop * 2);
+    const refineEachMs = Math.min(1500, Math.max(0, options.routingBudgetMs) * 0.2) / Math.max(1, routeTop * 2);
     for (const start of shortlist.slice(0, routeTop * 2)) {
       // Per candidate, not shared: one deadline for the whole loop meant the
       // first starting point consumed it and every other one was returned
@@ -2088,7 +2138,7 @@ export function generatePcbLayout(
     // Each shortlisted candidate is routed on the same budget the baseline had,
     // for the same reason the jumper search is: a candidate scored on a shorter
     // run is being measured on its budget, not its placement.
-    const searchDeadline = Date.now() + Math.max(0, options.routingBudgetMs) * routeTop;
+    const searchDeadline = Date.now() + Math.max(0, options.routingBudgetMs);
     for (const cand of shortlist.slice(0, routeTop)) {
       if (Date.now() > searchDeadline) break;
       const attempt = placeAndRoute(

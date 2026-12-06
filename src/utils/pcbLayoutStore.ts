@@ -17,6 +17,7 @@
 import type { Edge, Node } from '@xyflow/react';
 import {
   restorePcbLayout,
+  validatePcbOptions,
   type PcbLayoutResult,
   type PcbOptions,
 } from './pcbExporter';
@@ -42,6 +43,10 @@ export function layoutForCircuit(
     }
   }
   const options = { ...loadMachiningSettings(), ...cleaned };
+  const optionError = validatePcbOptions(cleaned);
+  if (optionError) {
+    return layoutWithOverrides(nodes, edges, options);
+  }
   const restored = restorePcbLayout(loadLayoutSnapshot(), nodes, edges, options);
   if (restored) return restored;
   const fresh = layoutWithOverrides(nodes, edges, options);

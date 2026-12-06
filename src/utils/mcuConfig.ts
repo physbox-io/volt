@@ -336,6 +336,9 @@ export const MCU_PRESETS: McuPreset[] = [
     config: {
       presetKey: 'arduino_nano',
       style: 'header_2x',
+      // Arduino Nano numbers 1-15 down the left (TX..D12) and 16-30 back up the
+      // right (D13..VIN), counter-clockwise like a DIP so TX (1) faces VIN (30).
+      pinNumbering: 'counterclockwise',
       pinCount: 30,
       widthMm: 18.0,
       heightMm: 45.0,
@@ -387,6 +390,9 @@ export const MCU_PRESETS: McuPreset[] = [
     config: {
       presetKey: 'esp32_devkit',
       style: 'header_2x',
+      // 30-pin ESP32 DevKit numbers 1-15 down the left (EN..VIN) and 16-30 back
+      // up the right (3V3..G23), counter-clockwise so EN (1) faces G23 (30).
+      pinNumbering: 'counterclockwise',
       pinCount: 30,
       widthMm: 28.0,
       heightMm: 52.0,
