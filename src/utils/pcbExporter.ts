@@ -579,6 +579,10 @@ export interface TraceSegment {
   points: Pt[];
   width: number;
   layer?: 'top' | 'bottom';
+  /** True for on-PCB radiating antenna copper (excluded from copper flood expansion). */
+  isAntenna?: boolean;
+  /** Component ID that owns this on-PCB antenna copper trace. */
+  antennaComponentId?: string;
 }
 
 export interface IsolationPath {
@@ -2213,6 +2217,8 @@ export function generatePcbLayout(
         points: [p1, p2],
         width: seg.widthMm,
         layer: 'top',
+        isAntenna: true,
+        antennaComponentId: comp.id,
       });
     }
   }
@@ -2426,8 +2432,25 @@ function finishLayout(
       addCopperBottom(pad.netId, [poly]);
     }
   }
+  // Separate on-PCB antenna radiating copper from routed traces so the copper
+  // flood never expands or merges fine antenna turns (e.g. multi-turn spirals),
+  // and so intentional DC-shorting antennas (IFA, Loop) are handled cleanly in
+  // DRC and isolation toolpath generation.
+  const antennaCopperByComp = new Map<string, { compId?: string; feedNetId: string; polys: Poly[] }>();
+  const antennaAllPolys: Poly[] = [];
   for (const trace of traces) {
     const polys = strokeToPoly(trace.points, trace.width);
+    if (trace.isAntenna) {
+      const key = trace.antennaComponentId ?? trace.netId;
+      let entry = antennaCopperByComp.get(key);
+      if (!entry) {
+        entry = { compId: trace.antennaComponentId, feedNetId: trace.netId, polys: [] };
+        antennaCopperByComp.set(key, entry);
+      }
+      entry.polys.push(...polys);
+      antennaAllPolys.push(...polys);
+      continue;
+    }
     if (isTwoLayer && trace.layer === 'bottom') {
       addTrackBottom(trace.netId, polys);
     } else {
@@ -2521,6 +2544,33 @@ function finishLayout(
         : rectPoly(co.x, co.y, co.widthMm, co.heightMm);
       blockersTop.push(poly);
       if (isTwoLayer) blockersBottom.push(poly);
+    }
+    // Hold flooded copper clear of on-PCB antenna copper traces and keepout
+    // zones so adjacent spiral turns stay isolated and ground/signal floods
+    // never pour into the radiating region.
+    if (antennaAllPolys.length > 0) {
+      blockersTop.push(...antennaAllPolys);
+    }
+    for (const comp of placed) {
+      const kz = comp.footprint.keepoutZone;
+      if (!kz) continue;
+      const rad = ((comp.rotationDeg || 0) * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const wx = comp.x + kz.x * cos - kz.y * sin;
+      const wy = comp.y + kz.x * sin + kz.y * cos;
+      const rw = Math.abs(kz.widthMm * cos) + Math.abs(kz.heightMm * sin);
+      const rh = Math.abs(kz.widthMm * sin) + Math.abs(kz.heightMm * cos);
+      const kzPoly = rectPoly(wx, wy, rw, rh);
+      // Trim a small window around the antenna's own pads so routed traces
+      // entering Pin 1 / Pin 2 are not clipped at the pad neck.
+      const compPads = pads.filter(p => p.componentId === comp.id);
+      const padHoles = compPads.map(p =>
+        padPolygon(p, comp.rotationDeg, effectivePadMarginMm(comp.footprint, padMargin) + 0.3)
+      );
+      const trimmedKz = padHoles.length > 0 ? differencePolys([kzPoly], unionPolys(padHoles)) : [kzPoly];
+      blockersTop.push(...trimmedKz);
+      if (isTwoLayer) blockersBottom.push(...trimmedKz);
     }
 
     // Copper may not run out past the room the isolation passes need inside the
@@ -2637,6 +2687,55 @@ function finishLayout(
   };
   checkOverlaps(copperByNet, isTwoLayer ? 'Top Layer' : 'board');
   if (isTwoLayer) checkOverlaps(copperByNetBottom, 'Bottom Layer');
+
+  // 6b. Merge on-PCB antenna copper after flood & regular-net DRC -------
+  // IFA and Loop antennas intentionally form a continuous DC copper path
+  // between Pin 1 (RF feed) and Pin 2 (GND). We verify the antenna copper
+  // never touches any *unrelated* net, union it into copperByNet at its exact
+  // nominal width (unexpanded by the flood), and record intentionally bridged
+  // net groups so the isolation stage mills one continuous island around the
+  // antenna without cutting across its GND shorting stub / loop return.
+  const bridgedNetGroups: string[][] = [];
+  for (const entry of antennaCopperByComp.values()) {
+    const antPoly = unionPolys(entry.polys);
+    if (antPoly.length === 0) continue;
+
+    const allowedNets = new Set<string>([entry.feedNetId]);
+    if (entry.compId) {
+      const comp = compById.get(entry.compId);
+      if (comp) {
+        const effPadMargin = effectivePadMarginMm(comp.footprint, padMargin);
+        for (const pad of pads) {
+          if (pad.componentId !== entry.compId || !pad.netId) continue;
+          const pPoly = padPolygon(pad, comp.rotationDeg, effPadMargin);
+          if (polysOverlap(antPoly, [pPoly], 1e-5)) {
+            allowedNets.add(pad.netId);
+          }
+        }
+      }
+    }
+
+    const layerLabel = isTwoLayer ? 'Top Layer' : 'board';
+    for (const [netId, polys] of copperByNet) {
+      if (allowedNets.has(netId)) continue;
+      if (polysOverlap(antPoly, polys, 1e-5)) {
+        violations.push({
+          severity: 'error',
+          message: `Short circuit on ${layerLabel}: copper for ${entry.feedNetId} touches ${netId}.`,
+        });
+      }
+    }
+
+    copperByNet.set(
+      entry.feedNetId,
+      unionPolys([...(copperByNet.get(entry.feedNetId) ?? []), ...antPoly])
+    );
+
+    const presentBridged = [...allowedNets].filter(n => copperByNet.has(n));
+    if (presentBridged.length >= 2) {
+      bridgedNetGroups.push(presentBridged);
+    }
+  }
 
   // 7. Isolation toolpaths ---------------------------------------------
   const toolRadius = effectiveToolDiaMm / 2;
@@ -2755,7 +2854,44 @@ function finishLayout(
     return sortPathsNearestNeighbor(paths, start);
   };
 
-  const topIsolationPaths = computePassesFor(copperByNet, solderPadsTop, { x: 0, y: 0 });
+  // For isolation toolpaths, merge nets that are intentionally bridged by an
+  // on-PCB antenna (e.g. IFA / Loop connecting RF feed to GND) into a single
+  // copper island so the V-bit does not cut across the antenna's return leg.
+  let topIsolationCopper = copperByNet;
+  if (bridgedNetGroups.length > 0) {
+    const parent = new Map<string, string>();
+    const find = (x: string): string => {
+      let r = x;
+      while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!;
+      let c = x;
+      while (parent.has(c) && parent.get(c) !== r) {
+        const next = parent.get(c)!;
+        parent.set(c, r);
+        c = next;
+      }
+      return r;
+    };
+    const unite = (a: string, b: string) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent.set(rb, ra);
+    };
+    for (const netId of copperByNet.keys()) parent.set(netId, netId);
+    for (const group of bridgedNetGroups) {
+      for (let i = 1; i < group.length; i++) unite(group[0], group[i]);
+    }
+    const merged = new Map<string, Poly[]>();
+    for (const [netId, polys] of copperByNet) {
+      const root = find(netId);
+      merged.set(root, (merged.get(root) ?? []).concat(polys));
+    }
+    for (const [root, polys] of merged) {
+      merged.set(root, unionPolys(polys));
+    }
+    topIsolationCopper = merged;
+  }
+
+  const topIsolationPaths = computePassesFor(topIsolationCopper, solderPadsTop, { x: 0, y: 0 });
   // The bottom side is cut mirrored about the board's centreline after the
   // flip pause parks the tool at X0 Y0, so in the unmirrored space these paths
   // are held in, that parking spot is the far side of the board.
@@ -3240,6 +3376,94 @@ function routingProblem(
       obstacles.push({ x: comp.x, y: comp.y, radiusMm: Math.max(comp.widthMm, comp.heightMm) / 2 });
     } else {
       obstacles.push({ x: comp.x, y: comp.y, widthMm: comp.widthMm, heightMm: comp.heightMm });
+    }
+  }
+
+  // On-PCB antenna keepout zones & radiating copper traces: block the router
+  // from running unrelated nets across the antenna spiral/radiator while
+  // keeping the antenna's own pads (Pin 1 / Pin 2) unobstructed from outside.
+  const routeKeepout = opts.clearanceMm + opts.traceWidthMm / 2;
+  for (const comp of placed) {
+    const kz = comp.footprint.keepoutZone;
+    const antSegs = comp.footprint.copperTraces;
+    if (!kz && (!antSegs || antSegs.length === 0)) continue;
+
+    const rad = ((comp.rotationDeg || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const effPadMargin = effectivePadMarginMm(comp.footprint, padMargin);
+
+    const pushLocalRect = (
+      lx: number,
+      ly: number,
+      lw: number,
+      lh: number,
+      layer: 'top' | 'bottom' | 'both'
+    ) => {
+      if (lw <= 0.05 || lh <= 0.05) return;
+      const wx = comp.x + lx * cos - ly * sin;
+      const wy = comp.y + lx * sin + ly * cos;
+      const rw = Math.abs(lw * cos) + Math.abs(lh * sin);
+      const rh = Math.abs(lw * sin) + Math.abs(lh * cos);
+      obstacles.push({ x: wx, y: wy, widthMm: rw, heightMm: rh, layer });
+    };
+
+    // Subtract pad exclusion intervals from a 1D span [a, b].
+    const subtractIntervals = (a: number, b: number, holes: [number, number][]): [number, number][] => {
+      let spans: [number, number][] = [[a, b]];
+      for (const [h0, h1] of holes) {
+        const next: [number, number][] = [];
+        for (const [s0, s1] of spans) {
+          if (h1 <= s0 || h0 >= s1) {
+            next.push([s0, s1]);
+          } else {
+            if (h0 > s0) next.push([s0, h0]);
+            if (h1 < s1) next.push([h1, s1]);
+          }
+        }
+        spans = next;
+      }
+      return spans;
+    };
+
+    let trimmedY0 = -Infinity;
+    if (kz) {
+      const kzY0 = kz.y - kz.heightMm / 2;
+      const kzY1 = kz.y + kz.heightMm / 2;
+      const fpPads = comp.footprint.pads;
+      const padsAtBottom = fpPads.length > 0 && fpPads.every(p => p.y <= kz.y);
+      if (padsAtBottom) {
+        const maxPadTopY = Math.max(
+          ...fpPads.map(p => p.y + p.padHeight / 2 + effPadMargin)
+        );
+        trimmedY0 = Math.max(kzY0, maxPadTopY + routeKeepout + 0.05);
+        if (kzY1 > trimmedY0 + 0.2) {
+          pushLocalRect(kz.x, (trimmedY0 + kzY1) / 2, kz.widthMm, kzY1 - trimmedY0, 'both');
+        }
+      } else {
+        pushLocalRect(kz.x, kz.y, kz.widthMm, kz.heightMm, 'both');
+      }
+    }
+
+    // Also block any copperTraces segments that sit in the pad-row strip below
+    // trimmedY0 (e.g. the outer bottom arms of PCB-LOOP-*), clipped clear of
+    // the component's own pads.
+    if (antSegs && antSegs.length > 0) {
+      const padXExclusions: [number, number][] = comp.footprint.pads.map(p => {
+        const halfW = p.padWidth / 2 + effPadMargin + routeKeepout + 0.1;
+        return [p.x - halfW, p.x + halfW];
+      });
+      for (const seg of antSegs) {
+        if (Math.abs(seg.y1 - seg.y2) < 1e-3 && seg.y1 < trimmedY0) {
+          const sx0 = Math.min(seg.x1, seg.x2);
+          const sx1 = Math.max(seg.x1, seg.x2);
+          for (const [a, b] of subtractIntervals(sx0, sx1, padXExclusions)) {
+            if (b - a > 0.2) {
+              pushLocalRect((a + b) / 2, seg.y1, b - a, seg.widthMm, 'top');
+            }
+          }
+        }
+      }
     }
   }
 
