@@ -140,6 +140,7 @@ interface BridgeProps {
   setNodes: (nodes: Node[] | ((prev: Node[]) => Node[])) => void;
   setEdges: (edges: Edge[] | ((prev: Edge[]) => Edge[])) => void;
   loadPreset?: (name: string) => void;
+  clearSelectedPreset?: () => void;
   onTransactionStart?: () => void;
   onTransactionEnd?: () => void;
 }
@@ -472,7 +473,7 @@ export function useMCPBridge(props: BridgeProps) {
               runOperatingPoint, runAcSweep, runTransientStep,
               sweepableTargets, probePoints, sweepSources,
               setProbeMode, setNodes, setEdges,
-              loadPreset } = p.current;
+              loadPreset, clearSelectedPreset } = p.current;
 
       // The machine handlers outlive any one render, so they are pointed at the
       // circuit this call is answering about rather than closing over a stale one.
@@ -530,9 +531,14 @@ export function useMCPBridge(props: BridgeProps) {
             : undefined;
           const simRes = await runSimulation(p.current.nodes, {}, p.current.edges, simOpts);
           if (simRes && typeof simRes === 'object') {
-            const r = simRes as { nodes?: Node[]; edges?: Edge[] };
+            const r = simRes as { nodes?: Node[]; edges?: Edge[]; advisories?: Advisory[] };
             if (Array.isArray(r.nodes) && Array.isArray(r.edges)) {
-              p.current = { ...p.current, nodes: r.nodes, edges: r.edges };
+              p.current = {
+                ...p.current,
+                nodes: r.nodes,
+                edges: r.edges,
+                ...(Array.isArray(r.advisories) ? { advisories: r.advisories } : {}),
+              };
             }
           }
           return summarizeSimResult(simRes);
@@ -771,6 +777,12 @@ export function useMCPBridge(props: BridgeProps) {
             const segmentVoltageArrays = rawSeg
               ? Object.fromEntries(Object.entries(rawSeg).map(([k, arr]) => [k, sampleByIndices(arr, timeIdx, maxPoints)]))
               : undefined;
+            const rawCount = Math.max(
+              rawVd?.length ?? 0,
+              rawVd2?.length ?? 0,
+              rawCur?.length ?? 0,
+              rawTp?.length ?? 0,
+            );
             return {
               id: n.id,
               type: n.type,
@@ -780,6 +792,7 @@ export function useMCPBridge(props: BridgeProps) {
               ...(rawVd2 && rawVd2.length > 0 ? { voltageData2: downsamplePwl(rawVd2, maxPoints) } : {}),
               current_array: sampleByIndices(rawCur, timeIdx, maxPoints),
               time_points: sampleByIndices(rawTp, timeIdx, maxPoints),
+              ...(rawCount > 0 ? { rawSampleCount: rawCount, decimated: rawCount > maxPoints } : {}),
               segmentVoltages: n.data?.segmentVoltages,
               segmentVoltageArrays,
               logs: n.data?.logs,
@@ -1303,9 +1316,10 @@ export function useMCPBridge(props: BridgeProps) {
           }
           const upgradedNodes = upgradeLegacyLabels(msg.nodes);
           const handleWarnings = findInvalidEdgeHandles(upgradedNodes, msg.edges);
-          p.current = { ...p.current, nodes: upgradedNodes, edges: msg.edges };
+          p.current = { ...p.current, nodes: upgradedNodes, edges: msg.edges, selectedPreset: '' };
           setNodes(upgradedNodes);
           setEdges(msg.edges);
+          clearSelectedPreset?.();
           clearStalePresetCard();
           if (msg.runSim !== false) {
             const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined)
@@ -1314,6 +1328,17 @@ export function useMCPBridge(props: BridgeProps) {
             // Pass empty initial conditions ({}) so stale .ic state from the
             // previous circuit cannot leak into newly assigned net numbers.
             const simRes = await runSimulation(upgradedNodes, {}, msg.edges, simOpts);
+            if (simRes && typeof simRes === 'object') {
+              const r = simRes as { nodes?: Node[]; edges?: Edge[]; advisories?: Advisory[] };
+              if (Array.isArray(r.nodes) && Array.isArray(r.edges)) {
+                p.current = {
+                  ...p.current,
+                  nodes: r.nodes,
+                  edges: r.edges,
+                  ...(Array.isArray(r.advisories) ? { advisories: r.advisories } : {}),
+                };
+              }
+            }
             return {
               ok: true,
               ...(handleWarnings.length > 0 ? { warnings: handleWarnings } : {}),

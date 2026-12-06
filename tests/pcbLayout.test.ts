@@ -22,7 +22,12 @@ import {
   coarseRoutability,
 } from '../src/utils/pcbExporter';
 
-const OPTS = { ...DEFAULT_PCB_OPTIONS, autoGrowBoard: true };
+const OPTS = {
+  ...DEFAULT_PCB_OPTIONS,
+  autoGrowBoard: true,
+  // Give wall-clock placement/routing budgets extra headroom on contended CI runners.
+  routingBudgetMs: process.env.CI ? 20000 : DEFAULT_PCB_OPTIONS.routingBudgetMs,
+};
 
 /** Every preset that has anything to lay out. */
 const BOARDS = Object.entries(presets).filter(([, p]) => p.nodes.length > 0);

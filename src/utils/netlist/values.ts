@@ -1,5 +1,11 @@
+/** Valid SPICE SI prefix / unit tokens that may follow a number.
+ *  Prevents trailing descriptive words (e.g. "50 Ant", "50 Main", "100 Mic")
+ *  from being glued onto the number and parsed by ngspice as SI prefixes
+ *  ('a' = atto 1e-18, 'm' = milli 1e-3, 'p' = pico 1e-12). */
+const VALID_SPICE_SUFFIX = /^(?:meg(?:ohms?|[fhvar])?|[tgkmunpf][fhvar]?|[fhvar]|ohms?|hz)$/i;
+
 /** Strip Unicode symbols from component labels to produce valid SPICE values.
- *  e.g. '47kΩ' → '47k', '10µF' / '10μF' → '10uF', '10 kΩ' → '10k', '1F' → '1' */
+ *  e.g. '47kΩ' → '47k', '10µF' / '10μF' → '10uF', '10 kΩ' → '10k', '1F' → '1', '50 Ant' → '50' */
 export function sanitizeSpiceValue(val: string): string {
   // 1. Replace symbols and strip trailing unit words
   const cleaned = val
@@ -12,6 +18,10 @@ export function sanitizeSpiceValue(val: string): string {
   if (match) {
     const numPart = match[1];
     let suffix = match[2];
+    if (suffix && !VALID_SPICE_SUFFIX.test(suffix)) {
+      // Unrecognized trailing word (e.g. "Ant", "Load", "Main", "Pullup") — drop it.
+      suffix = '';
+    }
     // Bare capital 'F' means Farads, NOT SPICE femto (1e-15).
     if (suffix === 'F') suffix = '';
     // A capital M is mega as people write it, and milli to SPICE, which ignores

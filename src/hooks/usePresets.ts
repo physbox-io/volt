@@ -102,7 +102,7 @@ export function usePresets({ nodes, edges, setNodes, setEdges, setInitialConditi
       // stay on screen, and so does a running simulation or machine job.
       const { refreshed } = (event as CustomEvent<PresetsPulledDetail | null>).detail ?? {};
       // Deleted on another machine: the circuit stays, as work nothing holds any more.
-      if (refreshed && !Object.hasOwn(stored, selectedPreset) && !Object.hasOwn(presets, selectedPreset)) {
+      if (refreshed && selectedPreset && !Object.hasOwn(stored, selectedPreset) && !Object.hasOwn(presets, selectedPreset)) {
         setSelectedPreset(DEFAULT_PRESET_KEY);
         markUnsaved();
         return;
@@ -235,6 +235,7 @@ export function usePresets({ nodes, edges, setNodes, setEdges, setInitialConditi
 
   return {
     selectedPreset,
+    clearSelectedPreset: useCallback(() => setSelectedPreset(''), []),
     userPresets,
     allPresets,
     loadPreset,

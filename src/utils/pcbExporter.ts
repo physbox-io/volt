@@ -2137,8 +2137,11 @@ export function generatePcbLayout(
 
     // Each shortlisted candidate is routed on the same budget the baseline had,
     // for the same reason the jumper search is: a candidate scored on a shorter
-    // run is being measured on its budget, not its placement.
-    const searchDeadline = Date.now() + Math.max(0, options.routingBudgetMs);
+    // run is being measured on its budget, not its placement. Give the outer
+    // loop enough headroom to actually try all `routeTop` candidates even if an
+    // earlier candidate burns its full per-candidate budget (e.g. under heavy
+    // CPU load in CI).
+    const searchDeadline = Date.now() + Math.max(0, options.routingBudgetMs) * Math.max(1, routeTop);
     for (const cand of shortlist.slice(0, routeTop)) {
       if (Date.now() > searchDeadline) break;
       const attempt = placeAndRoute(

@@ -371,9 +371,21 @@ export function resolveHandleToPin(
   const opampModel = type === 'opamp' && typeof customNodeData?.model === 'string'
     ? customNodeData.model.trim().toLowerCase()
     : '';
+  const mosModel = (type === 'nmos' || type === 'pmos') && typeof customNodeData?.model === 'string'
+    ? customNodeData.model.trim().toLowerCase()
+    : '';
+  // Small-signal TO-92 / SOT-23 MOSFET pinouts differ from TO-220 (1=G, 2=D, 3=S):
+  //   2N7000 (TO-92): 1=S, 2=G, 3=D
+  //   BS170  (TO-92): 1=D, 2=G, 3=S
+  //   BSS84  (SOT-23): 1=G, 2=S, 3=D
+  const mosPinOverride: Record<string, string> | undefined =
+    mosModel === '2n7000' ? { s: '1', g: '2', d: '3' }
+      : mosModel === 'bs170' ? { d: '1', g: '2', s: '3' }
+        : mosModel === 'bss84' ? { g: '1', s: '2', d: '3' }
+          : undefined;
   const overrideTable = (type === 'opamp' && DUAL_OPAMP_MODELS.has(opampModel))
     ? { out: '1', in_inv: '2', in_non: '3', vee: '4', vcc: '8' }
-    : HANDLE_PIN_OVERRIDE[type];
+    : mosPinOverride ?? HANDLE_PIN_OVERRIDE[type];
   if (overrideTable) {
     const maxPin = Math.max(
       0,

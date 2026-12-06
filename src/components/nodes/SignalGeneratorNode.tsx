@@ -132,12 +132,15 @@ export function SignalGeneratorNode({ id, data }: NodeProps<Node<SignalGenerator
           onCommit={(v) => update({ amplitude: v })}
         />
         <DeviceField
-          value={freq}
-          unit="Hz"
+          value={freq >= 1e6 ? Number((freq / 1e6).toPrecision(3)) : freq >= 1e3 ? Number((freq / 1e3).toPrecision(3)) : freq}
+          unit={freq >= 1e6 ? 'MHz' : freq >= 1e3 ? 'kHz' : 'Hz'}
           min={0}
           step={0.1}
           title="Frequency"
-          onCommit={(v) => update({ frequency: v })}
+          onCommit={(v) => {
+            const scale = freq >= 1e6 ? 1e6 : freq >= 1e3 ? 1e3 : 1;
+            update({ frequency: v * scale });
+          }}
         />
       </div>
 

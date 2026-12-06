@@ -38,6 +38,28 @@ export function PinBoxNode({ id, type, data, selected }: NodeProps<Node<Electrom
       style={{ width: part.width, height: part.height }}
     >
       <div className={`${DEVICE_TITLE} absolute left-0 right-0 top-[5px] text-center`}>{part.title}</div>
+      {type === 'fuse' && (
+        <svg
+          width={part.width}
+          height={part.height}
+          viewBox={`0 0 ${part.width} ${part.height}`}
+          className="absolute inset-0 pointer-events-none"
+        >
+          {/* Left & right lead stubs + terminal dots */}
+          <line x1="4" y1="24" x2="18" y2="24" strokeWidth="1.6" className="stroke-slate-700 dark:stroke-slate-200" />
+          <line x1="46" y1="24" x2="60" y2="24" strokeWidth="1.6" className="stroke-slate-700 dark:stroke-slate-200" />
+          <circle cx="18" cy="24" r="2.2" className="fill-slate-700 dark:fill-slate-200" />
+          <circle cx="46" cy="24" r="2.2" className="fill-slate-700 dark:fill-slate-200" />
+          {blown ? (
+            <>
+              <path d="M 18 24 Q 23 18 28 22" fill="none" strokeWidth="1.8" strokeLinecap="round" className="stroke-red-500" />
+              <path d="M 36 26 Q 41 30 46 24" fill="none" strokeWidth="1.8" strokeLinecap="round" className="stroke-red-500" />
+            </>
+          ) : (
+            <path d="M 18 24 C 24 16, 30 16, 32 24 C 34 32, 40 32, 46 24" fill="none" strokeWidth="1.8" strokeLinecap="round" className="stroke-slate-700 dark:stroke-slate-200" />
+          )}
+        </svg>
+      )}
       {part.pins.map(pin => {
         const { y } = pinBoxOffset(part, pin);
         const position = pin.side === 'left' ? Position.Left : Position.Right;

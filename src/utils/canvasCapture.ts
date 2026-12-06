@@ -13,7 +13,7 @@ import { getNodesBounds, getViewportForBounds, type Node } from '@xyflow/react';
  * FRACTION of the frame, so a plain 48 asks for 4800% padding and fits the whole
  * circuit into a speck in the middle of the image.
  */
-export const PAD = 48;
+export const PAD = 72;
 const PAD_CSS = `${PAD}px` as const;
 
 /**

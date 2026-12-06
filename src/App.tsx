@@ -79,7 +79,37 @@ import type { Advisory } from './types/advisories';
 import { sortAdvisories } from './types/advisories';
 import { runErc } from './utils/erc';
 import { AC_DRIVE_TYPES, buildProbePoints } from './utils/probePoints';
-import { estimateBjtCollectorCurrent } from './utils/deviceModels';
+import { estimateBjtCollectorCurrent, estimateDiodeCurrent, estimateZenerCurrent } from './utils/deviceModels';
+
+const NETLIST_FIELDS = [
+  'amplification', 'amplitude', 'bf', 'capacitance', 'code', 'coldR', 'currentLimit',
+  'detentTorque', 'driverModel', 'dutyCycle', 'frequency', 'friction', 'gearRatio', 'holdingTorque', 'i2t',
+  'inductance', 'inertia', 'isOpen', 'k', 'kp', 'kt', 'l_pri', 'l_pri_label', 'l_sec',
+  'l_sec_label', 'label', 'lightLevel', 'lightSensitivity', 'loadTorque', 'mcuConfig',
+  'microsteps', 'mode', 'photodiodeMode', 'pins', 'position', 'pwlData', 'r_dark',
+  'rating', 'ratedCurrent', 'rdsOn', 'resistance', 'rotorTeeth', 'v_drop', 'voltage',
+  'vto', 'waveform', 'windingL', 'windingR', 'shaftJoint', 'channel', 'gain', 'offset',
+  'threshold', 'hysteresis', 'high', 'low',
+  'driverModel', 'enclosure', 're', 'le', 'bl', 'mms', 'cms', 'rms', 'sd',
+  'boxVolume', 'portLength', 'portRadius', 'boxLeakQ',
+] as const;
+
+function computeNetlistSignature(nodes: Node[], edges: Edge[]): string {
+  const parts: string[] = [];
+  for (const n of nodes) {
+    parts.push(n.id, n.type ?? '');
+    const d = n.data as Record<string, unknown> | undefined;
+    for (const k of NETLIST_FIELDS) {
+      const v = d?.[k];
+      if (v === undefined) continue;
+      parts.push(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+    }
+  }
+  for (const e of edges) {
+    parts.push(e.source, e.sourceHandle ?? '', e.target, e.targetHandle ?? '');
+  }
+  return parts.join('|');
+}
 import { checkComponentRatings } from './utils/powerRatings';
 import {
   SpiceRunError,
@@ -331,6 +361,7 @@ export default function App() {
    * complaint about a circuit that has since been rewired is just noise.
    */
   const [ratingAdvisories, setRatingAdvisories] = useState<Advisory[]>([]);
+  const [ratedSignature, setRatedSignature] = useState('');
   const [runAdvisories, setRunAdvisories] = useState<Advisory[]>([]);
 
   /*
@@ -421,6 +452,7 @@ export default function App() {
 
   const {
     selectedPreset,
+    clearSelectedPreset,
     userPresets,
     loadPreset,
     isSaveDialogOpen,
@@ -780,7 +812,7 @@ export default function App() {
           const vDrop = Number.isFinite(vf) && vf > 0 ? vf : 0.7;
           const curArr = v1G.voltage_levels.map((v, i) => {
             const dv = v - (v2G.voltage_levels[i] || 0);
-            return dv > vDrop * 0.5 ? Math.max(0, (dv - vDrop * 0.5) / 100) : 0;
+            return estimateDiodeCurrent(dv, vDrop);
           });
           newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
         } else if (n.type === 'zener' && v1G && v2G) {
@@ -788,9 +820,7 @@ export default function App() {
           const vz = (Number.isFinite(rawVz) && rawVz > 0 ? rawVz : parseEngValue(String(n.data.label || '5.1V'))) || 5.1;
           const curArr = v1G.voltage_levels.map((v, i) => {
             const dv = v - (v2G.voltage_levels[i] || 0);
-            if (dv > 0.35) return (dv - 0.35) / 100;
-            if (-dv > vz * 0.9) return (-dv - vz * 0.9) / 100;
-            return 0;
+            return estimateZenerCurrent(dv, vz);
           });
           newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
         } else if (n.type === 'multimeter') {
@@ -971,6 +1001,7 @@ export default function App() {
         nameOf: nameOfUpdated,
       });
       setRatingAdvisories(nextRatingAdvisories);
+      setRatedSignature(computeNetlistSignature(updatedNodes, activeEdges));
 
       const warning = summariseSpiceWarnings(runMessages);
       const nextRunAdvisories: Advisory[] = warning
@@ -1182,36 +1213,10 @@ export default function App() {
    * two fields the netlist reads that the run also writes, `pinVoltages` and
    * `state`, are deliberately absent.
    */
-  const NETLIST_FIELDS = [
-    'amplification', 'amplitude', 'bf', 'capacitance', 'code', 'coldR', 'currentLimit',
-    'detentTorque', 'driverModel', 'dutyCycle', 'frequency', 'friction', 'gearRatio', 'holdingTorque', 'i2t',
-    'inductance', 'inertia', 'isOpen', 'k', 'kp', 'kt', 'l_pri', 'l_pri_label', 'l_sec',
-    'l_sec_label', 'label', 'lightLevel', 'lightSensitivity', 'loadTorque', 'mcuConfig',
-    'microsteps', 'mode', 'photodiodeMode', 'pins', 'position', 'pwlData', 'r_dark',
-    'rating', 'ratedCurrent', 'rdsOn', 'resistance', 'rotorTeeth', 'v_drop', 'voltage',
-    'vto', 'waveform', 'windingL', 'windingR', 'shaftJoint', 'channel', 'gain', 'offset',
-    'threshold', 'hysteresis', 'high', 'low',
-    'driverModel', 'enclosure', 're', 'le', 'bl', 'mms', 'cms', 'rms', 'sd',
-    'boxVolume', 'portLength', 'portRadius', 'boxLeakQ',
-  ] as const;
-
-  const netlistSignature = useMemo(() => {
-    const parts: string[] = [];
-    for (const n of nodes) {
-      parts.push(n.id, n.type ?? '');
-      const d = n.data as Record<string, unknown> | undefined;
-      for (const k of NETLIST_FIELDS) {
-        const v = d?.[k];
-        if (v === undefined) continue;
-        parts.push(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
-      }
-    }
-    for (const e of edges) {
-      parts.push(e.source, e.sourceHandle ?? '', e.target, e.targetHandle ?? '');
-    }
-    return parts.join('|');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, edges]);
+  const netlistSignature = useMemo(
+    () => computeNetlistSignature(nodes, edges),
+    [nodes, edges],
+  );
 
   /*
    * Re-run while the simulation is up and someone is changing a value.
@@ -1294,7 +1299,6 @@ export default function App() {
    * may no longer carry that current — dropped during render for the same
    * reason the initial conditions above are.
    */
-  const [ratedSignature, setRatedSignature] = useState(netlistSignature);
   if (ratedSignature !== netlistSignature) {
     setRatedSignature(netlistSignature);
     if (ratingAdvisories.length > 0) setRatingAdvisories([]);
@@ -2765,6 +2769,7 @@ export default function App() {
           setNodes={setNodes}
           setEdges={setEdges}
           loadPreset={loadPreset}
+          clearSelectedPreset={clearSelectedPreset}
           onTransactionStart={mcpOnTransactionStart}
           onTransactionEnd={mcpOnTransactionEnd}
         />

@@ -324,9 +324,20 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
     // would make derived edge timestamps wrong by a large fraction of that half-period.
     netlist += `.tran ${hilMaxStepMs}m ${simLength}s 0 ${hilMaxStepMs}m${useUic}\n`;
   } else if (simResolution === 'high') {
-    netlist += `.tran 1m ${simLength}s 0 0.1m${useUic}\n`;
+    if (simLength < 0.05) {
+      const tmax = Math.min(1e-4, simLength / 500);
+      const tmaxStr = tmax < 1e-6
+        ? `${Number((tmax * 1e9).toPrecision(4))}n`
+        : tmax < 1e-3
+          ? `${Number((tmax * 1e6).toPrecision(4))}u`
+          : `${Number((tmax * 1e3).toPrecision(4))}m`;
+      netlist += `.tran 1m ${simLength}s 0 ${tmaxStr}${useUic}\n`;
+    } else {
+      netlist += `.tran 1m ${simLength}s 0 0.1m${useUic}\n`;
+    }
   } else {
-    // Cap max internal step so fast sources don't alias, while keeping step count bounded.
+    // Cap max internal step so fast sources or short RF windows don't alias/damp,
+    // while keeping step count bounded.
     let maxFreq = 0;
     for (const n of nodes) {
       if (n.type === 'acvoltage' || n.type === 'signalgen') {
@@ -336,7 +347,19 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
     }
     if (maxFreq > 50) {
       const tmax = Math.max(simLength / 2000, Math.min(1e-3, 1 / (20 * maxFreq)));
-      const tmaxStr = tmax < 1e-3 ? `${Number((tmax * 1e6).toPrecision(4))}u` : `${Number((tmax * 1e3).toPrecision(4))}m`;
+      const tmaxStr = tmax < 1e-6
+        ? `${Number((tmax * 1e9).toPrecision(4))}n`
+        : tmax < 1e-3
+          ? `${Number((tmax * 1e6).toPrecision(4))}u`
+          : `${Number((tmax * 1e3).toPrecision(4))}m`;
+      netlist += `.tran 1m ${simLength}s 0 ${tmaxStr}${useUic}\n`;
+    } else if (simLength < 0.01) {
+      const tmax = simLength / 200;
+      const tmaxStr = tmax < 1e-6
+        ? `${Number((tmax * 1e9).toPrecision(4))}n`
+        : tmax < 1e-3
+          ? `${Number((tmax * 1e6).toPrecision(4))}u`
+          : `${Number((tmax * 1e3).toPrecision(4))}m`;
       netlist += `.tran 1m ${simLength}s 0 ${tmaxStr}${useUic}\n`;
     } else {
       netlist += `.tran 1m ${simLength}s${useUic}\n`;

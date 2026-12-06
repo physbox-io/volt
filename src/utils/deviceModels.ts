@@ -440,6 +440,67 @@ export function estimateBjtCollectorCurrent(
   return Number.isFinite(ic) ? Math.abs(ic) : 0;
 }
 
+/**
+ * Estimates diode current magnitude |Id| (amperes) from terminal voltage
+ * `dv = V(anode) - V(cathode)` using the exact SPICE diode equation emitted by
+ * `src/utils/netlist/parts/diode.ts` (`IS=1e-14, RS=0.1, N=vDrop/0.7`).
+ * Solves `dv = I * RS + N * VT * ln(1 + I / IS)` via Newton-Raphson.
+ */
+export function estimateDiodeCurrent(dv: number, vDrop = 0.7): number {
+  const IS = 1e-14;
+  const RS = 0.1;
+  const vf = Number.isFinite(vDrop) && vDrop > 0 ? Math.max(0.05, vDrop) : 0.7;
+  const nVt = (vf / 0.7) * BJT_VT;
+  if (!Number.isFinite(dv)) return 0;
+  if (dv <= 0) {
+    return Math.abs(IS * (Math.exp(Math.max(-40, dv / nVt)) - 1));
+  }
+  // Low-current regime where I*RS is negligible
+  const vKnee = nVt * Math.log(1 + 1e-6 / IS);
+  if (dv < vKnee) {
+    return Math.max(0, IS * (Math.exp(dv / nVt) - 1));
+  }
+  // Newton-Raphson for f(I) = I*RS + nVt*ln(1 + I/IS) - dv = 0
+  let cur = Math.max(1e-6, (dv - nVt * Math.log(1 + 1 / IS)) / RS);
+  for (let k = 0; k < 16; k++) {
+    const f = cur * RS + nVt * Math.log(1 + cur / IS) - dv;
+    const df = RS + nVt / (cur + IS);
+    const next = cur - f / df;
+    if (!Number.isFinite(next) || next <= 0) {
+      cur *= 0.5;
+    } else {
+      if (Math.abs(next - cur) <= 1e-12 * Math.max(1, next)) {
+        cur = next;
+        break;
+      }
+      cur = next;
+    }
+  }
+  return Number.isFinite(cur) && cur > 0 ? cur : 0;
+}
+
+/**
+ * Estimates Zener diode current magnitude |Iz| (amperes) from terminal voltage
+ * `dv = V(anode) - V(cathode)` matching `src/utils/netlist/parts/zener.ts`
+ * (`IS=1e-11, BV=vz, IBV=1e-3, N=1`).
+ */
+export function estimateZenerCurrent(dv: number, vz = 5.1): number {
+  const IS = 1e-11;
+  const IBV = 1e-3;
+  const bv = Number.isFinite(vz) && vz > 0 ? vz : 5.1;
+  if (!Number.isFinite(dv)) return 0;
+  if (dv > 0) {
+    const cur = IS * (Math.exp(Math.min(40, dv / BJT_VT)) - 1);
+    return Number.isFinite(cur) ? Math.max(0, cur) : 0;
+  }
+  const vrev = -dv;
+  if (vrev > bv - 0.5) {
+    const cur = IBV * Math.exp(Math.min(40, (vrev - bv) / BJT_VT));
+    return Number.isFinite(cur) ? Math.max(0, cur) : 0;
+  }
+  return IS;
+}
+
 export interface ResolvedMosfetParams {
   vto: number; kp: number; lambda: number; rd: number; rs: number; cgs: string; cgd: string;
 }
