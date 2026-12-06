@@ -5,17 +5,40 @@ import { SchematicLabel } from './schematic';
 import { NumberInput } from '@physbox-io/ui';
 import type { DiodeNodeData } from '../../types/nodes';
 import { useDesignator } from './designatorContext';
+import { DIODE_MODELS } from '../../utils/deviceModels';
 
 export function DiodeProperties({ node, updateData }: NodePropertiesProps) {
+  const model = String(node.data.model ?? 'generic');
   return (
-    <div className="mb-3">
-      <label className="block text-xs font-medium text-gray-700 mb-1">Forward Voltage Drop (V)</label>
-      <NumberInput step={0.1}
+    <div className="space-y-2.5 mb-3">
+      <div>
+        <label className="block text-xs font-medium text-gray-700 mb-1">Diode Model</label>
+        <select
+          value={model}
+          onChange={e => {
+            const m = DIODE_MODELS.find(x => x.id === e.target.value);
+            updateData('model', e.target.value);
+            if (m) {
+              updateData('v_drop', m.vDrop);
+              updateData('label', m.id === 'generic' ? '1N4148' : m.name.split(' ')[0]);
+            }
+          }}
+          className="w-full text-xs border border-gray-300 rounded px-2 py-1"
+        >
+          {DIODE_MODELS.map(m => (
+            <option key={m.id} value={m.id}>{m.name}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="block text-xs font-medium text-gray-700 mb-1">Forward Voltage Drop (V)</label>
+        <NumberInput step={0.1}
           value={Number.isFinite(node.data.v_drop as number) ? (node.data.v_drop as number) : 0.7}
           onChange={v => updateData('v_drop', v)}
           className="w-full text-sm border border-gray-300 rounded px-2 py-1"
         />
-      <div className="text-[10px] text-gray-400 mt-1">Silicon: 0.7V, Germanium: 0.3V</div>
+        <div className="text-[10px] text-gray-400 mt-1">Silicon: 0.7V, Schottky: 0.35V, Germanium (1N34A): 0.25V</div>
+      </div>
     </div>
   );
 }

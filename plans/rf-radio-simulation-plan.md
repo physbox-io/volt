@@ -62,8 +62,9 @@ Add a dedicated **`rf_source`** (Receive Antenna / RF Channel Generator) compone
    - Support arbitrary coupling factor `k` (`0.01..0.999`), explicit `Lp`/`Ls` (not just turns ratio), center-tapped secondary (for Foster-Seeley / ratio detectors & double-balanced mixers), and IF transformer presets (`455 kHz`, `10.7 MHz`).
 6. **Transmission Line (`tline`)**:
    - ngspice lossless `T` element (`Z0`, `TD` / electrical length at $f_0$) for VHF/UHF impedance matching, quarter-wave stubs, and coax feeds.
-7. **TX Antenna / RF Load (`rf_load` / `antenna_tx`)**:
+7. **TX Antenna / RF Load (`antenna_tx`) & On-PCB Antennas**:
    - Configurable radiation resistance (default $50\ \Omega$, optional reactive mismatch $R + jX$) with real-time readout of **RF power (mW / dBm)**, **peak voltage**, and **VSWR**.
+   - **On-PCB Antenna Modes & Footprints** (`pcb_ifa_2g4`, `pcb_meander_915`, `pcb_meander_433`, `pcb_loop_nfc`, `pcb_patch_2g4`): selectable on both `rf_source` (RX) and `antenna_tx` (TX), with resonant RLC feedpoint impedance modeling in SPICE (realistic bandwidth / off-resonance VSWR) and real copper trace geometry + ground-pour keepout zones on the PCB layout and Gerber/milling export.
 
 ---
 
@@ -102,8 +103,9 @@ Give users a one-click (and MCP-accessible) **Receiver Testbench** experience:
 
 ### Phase 5: RF PCB Footprints, Presets & Verification
 
-1. **PCB Footprints (`src/utils/pcbFootprints.ts`)**:
-   - Add footprints for `crystal` (HC-49/S), `varcap` (trimmer cap), `varactor` (SOD-323 / TO-92), `rf_source` / `antenna_tx` (SMA edge-launch / 2-pin coax header), and shielded IF transformers.
+1. **PCB Footprints & On-PCB Antennas (`src/utils/pcbFootprints.ts`)**:
+   - Add footprints for `crystal` (HC-49/S), `varcap` (trimmer cap), `varactor` (SOD-323 / TO-92), `rf_source` / `antenna_tx` (SMA edge-launch / 2-pin coax header), toroidal RF inductors (`TOROID-RF`), and shielded IF transformers (`IF-CAN-5P`).
+   - Add **on-PCB copper trace antennas** with copper geometry and ground-pour keepout zones: `PCB-IFA-2G4` (2.4 GHz Inverted-F), `PCB-MEANDER-915` (868/915 MHz ISM/LoRa), `PCB-MEANDER-433` (433 MHz ISM), `PCB-LOOP-NFC` (13.56 MHz planar loop), and `PCB-PATCH-2G4` (2.4 GHz microstrip patch).
 2. **Shipped RF Presets (`src/utils/presets.ts`)**:
    - `amEnvelopeReceiver`: 200 kHz AM `rf_source` (with noise floor) → LC tank (`varcap` + `L`) → `1N34A` envelope detector → RC filter → BJT audio amp → `speaker`.
    - `colpittsAmTransmitter`: Self-starting 500 kHz Colpitts BJT oscillator + audio modulator + buffer → 50 Ω `antenna_tx`.

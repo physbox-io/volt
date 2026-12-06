@@ -14,6 +14,45 @@ export interface BjtModelDef {
   cjc: string;
   cje: string;
   ikf: number;
+  tf?: string;
+  tr?: string;
+}
+
+export interface DiodeModelDef {
+  id: string;
+  name: string;
+  description: string;
+  vDrop: number;
+  is: number;
+  rs: number;
+  n: number;
+  cjo: string;
+  tt: string;
+}
+
+export interface VaractorModelDef {
+  id: string;
+  name: string;
+  description: string;
+  cjo: string;
+  vj: number;
+  m: number;
+  rs: number;
+  is: number;
+}
+
+export interface JfetModelDef {
+  id: string;
+  name: string;
+  polarity: 'njf' | 'pjf';
+  description: string;
+  vto: number;
+  beta: number;
+  lambda: number;
+  rd: number;
+  rs: number;
+  cgs: string;
+  cgd: string;
 }
 
 export interface MosfetModelDef {
@@ -111,6 +150,81 @@ export const BJT_NPN_MODELS: BjtModelDef[] = [
     cjc: '150p',
     cje: '400p',
     ikf: 4.0,
+  },
+  {
+    id: 'mpsh10',
+    name: 'MPSH10',
+    polarity: 'npn',
+    description: 'VHF/UHF RF amplifier & oscillator NPN (fT≈650MHz, low Ccb)',
+    bf: 100,
+    is: 6.7e-15,
+    vaf: 50,
+    rb: 10,
+    cjc: '0.65p',
+    cje: '0.7p',
+    ikf: 0.03,
+    tf: '0.25n',
+    tr: '2n',
+  },
+  {
+    id: 'bf199',
+    name: 'BF199',
+    polarity: 'npn',
+    description: 'Medium-frequency / FM IF RF NPN transistor (fT≈550MHz)',
+    bf: 90,
+    is: 1e-14,
+    vaf: 60,
+    rb: 12,
+    cjc: '0.5p',
+    cje: '1.5p',
+    ikf: 0.05,
+    tf: '0.28n',
+    tr: '3n',
+  },
+  {
+    id: 'bfr92a',
+    name: 'BFR92A',
+    polarity: 'npn',
+    description: 'Wideband GHz RF NPN transistor (fT≈5GHz, ultra-low capacitance)',
+    bf: 90,
+    is: 2.2e-15,
+    vaf: 30,
+    rb: 5,
+    cjc: '0.35p',
+    cje: '0.6p',
+    ikf: 0.04,
+    tf: '0.03n',
+    tr: '0.5n',
+  },
+  {
+    id: '2n5179',
+    name: '2N5179',
+    polarity: 'npn',
+    description: 'Low-noise VHF/UHF RF NPN transistor (fT≈900MHz)',
+    bf: 80,
+    is: 1e-14,
+    vaf: 40,
+    rb: 8,
+    cjc: '0.7p',
+    cje: '1.2p',
+    ikf: 0.05,
+    tf: '0.18n',
+    tr: '2n',
+  },
+  {
+    id: '2n3866',
+    name: '2N3866',
+    polarity: 'npn',
+    description: 'VHF/UHF RF power driver NPN transistor (fT≈500MHz, 1W)',
+    bf: 80,
+    is: 1e-13,
+    vaf: 50,
+    rb: 4,
+    cjc: '2.5p',
+    cje: '6p',
+    ikf: 0.4,
+    tf: '0.3n',
+    tr: '5n',
   },
 ];
 
@@ -381,10 +495,10 @@ export function getOpAmpModel(modelId?: string): OpAmpModelDef | undefined {
  * but nothing depends on it having done so.
  */
 
-const GENERIC_BJT = { bf: 300, is: 1e-14, vaf: 100, ikf: 0.4, rb: 10, cjc: '2p', cje: '4p' } as const;
+const GENERIC_BJT = { bf: 300, is: 1e-14, vaf: 100, ikf: 0.4, rb: 10, cjc: '2p', cje: '4p', tf: '0.4n', tr: '40n' } as const;
 
 export interface ResolvedBjtParams {
-  bf: number; is: number; vaf: number; ikf: number; rb: number; cjc: string; cje: string;
+  bf: number; is: number; vaf: number; ikf: number; rb: number; cjc: string; cje: string; tf: string; tr: string;
 }
 
 /** Node data as the netlist sees it: anything may be absent, and often is. */
@@ -408,6 +522,8 @@ export function resolveBjtParams(polarity: 'npn' | 'pnp', data: DeviceData): Res
     rb:  num(d.rb)  ?? m?.rb  ?? GENERIC_BJT.rb,
     cjc: str(d.cjc) ?? m?.cjc ?? GENERIC_BJT.cjc,
     cje: str(d.cje) ?? m?.cje ?? GENERIC_BJT.cje,
+    tf:  str(d.tf)  ?? m?.tf  ?? GENERIC_BJT.tf,
+    tr:  str(d.tr)  ?? m?.tr  ?? GENERIC_BJT.tr,
   };
 }
 
@@ -534,5 +650,290 @@ export function resolveOpAmpParams(data: DeviceData): ResolvedOpAmpParams {
     rout:        num(d.rout)        ?? m?.rout        ?? 0.01,
     vRailDropHi: num(d.vRailDropHi) ?? m?.vRailDropHi ?? 0,
     vRailDropLo: num(d.vRailDropLo) ?? m?.vRailDropLo ?? 0,
+  };
+}
+
+
+// ==========================================
+// RF & Detector Diode Models
+// ==========================================
+
+export const DIODE_MODELS: DiodeModelDef[] = [
+  {
+    id: 'generic',
+    name: 'Generic Silicon',
+    description: 'Standard silicon junction diode (Vf≈0.7V)',
+    vDrop: 0.7,
+    is: 1e-14,
+    rs: 0.1,
+    n: 1.0,
+    cjo: '0',
+    tt: '0',
+  },
+  {
+    id: '1n4148',
+    name: '1N4148',
+    description: 'Fast silicon switching diode (Vf≈0.7V, Cjo=4pF)',
+    vDrop: 0.7,
+    is: 2.52e-9,
+    rs: 0.568,
+    n: 1.752,
+    cjo: '4p',
+    tt: '6n',
+  },
+  {
+    id: '1n34a',
+    name: '1N34A (Germanium)',
+    description: 'Classic germanium RF envelope detector diode (Vf≈0.25V, low Cjo)',
+    vDrop: 0.25,
+    is: 2e-6,
+    rs: 5.0,
+    n: 1.3,
+    cjo: '0.8p',
+    tt: '1n',
+  },
+  {
+    id: '1n5711',
+    name: '1N5711 (RF Schottky)',
+    description: 'Low-capacitance RF Schottky barrier detector/mixer diode (Vf≈0.35V)',
+    vDrop: 0.35,
+    is: 3.15e-7,
+    rs: 10.0,
+    n: 1.08,
+    cjo: '1.8p',
+    tt: '0.1n',
+  },
+  {
+    id: 'bat54',
+    name: 'BAT54 (Schottky)',
+    description: 'Small-signal Schottky diode (Vf≈0.32V, Cjo=7pF)',
+    vDrop: 0.32,
+    is: 1e-7,
+    rs: 2.0,
+    n: 1.05,
+    cjo: '7p',
+    tt: '5n',
+  },
+];
+
+export function getDiodeModel(modelId?: string): DiodeModelDef | undefined {
+  return DIODE_MODELS.find(m => m.id.toLowerCase() === modelId?.toLowerCase());
+}
+
+export interface ResolvedDiodeParams {
+  modelId?: string;
+  vDrop: number;
+  is: number;
+  rs: number;
+  n: number;
+  cjo: string;
+  tt: string;
+}
+
+export function resolveDiodeParams(data: DeviceData): ResolvedDiodeParams {
+  const d = data ?? {};
+  const m = getDiodeModel(typeof d.model === 'string' ? d.model : undefined);
+  const rawDrop = num(d.v_drop);
+  const vDrop = rawDrop !== undefined && rawDrop > 0 ? Math.max(0.05, rawDrop) : (m?.vDrop ?? 0.7);
+  return {
+    modelId: m?.id,
+    vDrop,
+    is: num(d.is) ?? m?.is ?? 1e-14,
+    rs: num(d.rs) ?? m?.rs ?? 0.1,
+    n: num(d.n) ?? (m ? m.n : vDrop / 0.7),
+    cjo: str(d.cjo) ?? m?.cjo ?? '0',
+    tt: str(d.tt) ?? m?.tt ?? '0',
+  };
+}
+
+// ==========================================
+// Varactor / Varicap Diode Models
+// ==========================================
+
+export const VARACTOR_MODELS: VaractorModelDef[] = [
+  {
+    id: 'bb105',
+    name: 'BB105',
+    description: 'VHF/UHF silicon tuning varactor (Cjo=20pF, M=0.5)',
+    cjo: '20p',
+    vj: 0.75,
+    m: 0.5,
+    rs: 0.5,
+    is: 1e-14,
+  },
+  {
+    id: 'mv2109',
+    name: 'MV2109',
+    description: 'Wide-range AM/FM tuning varactor (Cjo=68pF, M=0.48)',
+    cjo: '68p',
+    vj: 0.75,
+    m: 0.48,
+    rs: 0.8,
+    is: 1e-14,
+  },
+  {
+    id: 'smv1231',
+    name: 'SMV1231',
+    description: 'Hyperabrupt GHz RF varactor (Cjo=2.35pF, M=0.8)',
+    cjo: '2.35p',
+    vj: 1.5,
+    m: 0.8,
+    rs: 1.5,
+    is: 1e-14,
+  },
+];
+
+export function getVaractorModel(modelId?: string): VaractorModelDef | undefined {
+  return VARACTOR_MODELS.find(m => m.id.toLowerCase() === modelId?.toLowerCase());
+}
+
+export interface ResolvedVaractorParams {
+  cjo: string;
+  vj: number;
+  m: number;
+  rs: number;
+  is: number;
+}
+
+export function resolveVaractorParams(data: DeviceData): ResolvedVaractorParams {
+  const d = data ?? {};
+  const m = getVaractorModel(typeof d.model === 'string' ? d.model : undefined) ?? VARACTOR_MODELS[0];
+  return {
+    cjo: str(d.cjo) ?? m.cjo,
+    vj: num(d.vj) ?? m.vj,
+    m: num(d.m) ?? m.m,
+    rs: num(d.rs) ?? m.rs,
+    is: num(d.is) ?? m.is,
+  };
+}
+
+// ==========================================
+// JFET Models (RF LNA / Oscillator / Mixer)
+// ==========================================
+
+export const JFET_NJF_MODELS: JfetModelDef[] = [
+  {
+    id: 'generic',
+    name: 'Generic NJF',
+    polarity: 'njf',
+    description: 'General-purpose N-channel JFET (Vto=-2V, Beta=1.5mA/V²)',
+    vto: -2.0,
+    beta: 1.5e-3,
+    lambda: 0.01,
+    rd: 1,
+    rs: 1,
+    cgs: '2p',
+    cgd: '2p',
+  },
+  {
+    id: 'j310',
+    name: 'J310',
+    polarity: 'njf',
+    description: 'High-gm VHF/UHF RF N-channel JFET for LNAs, oscillators & mixers',
+    vto: -3.5,
+    beta: 3.0e-3,
+    lambda: 0.005,
+    rd: 1,
+    rs: 1,
+    cgs: '4.5p',
+    cgd: '1.8p',
+  },
+  {
+    id: '2n3819',
+    name: '2N3819',
+    polarity: 'njf',
+    description: 'Classic VHF/UHF RF amplifier N-channel JFET (Vto=-3V)',
+    vto: -3.0,
+    beta: 1.3e-3,
+    lambda: 0.004,
+    rd: 1,
+    rs: 1,
+    cgs: '2.4p',
+    cgd: '1.6p',
+  },
+  {
+    id: 'mpf102',
+    name: 'MPF102',
+    polarity: 'njf',
+    description: 'Popular RF/VHF oscillator & amplifier N-channel JFET',
+    vto: -3.4,
+    beta: 1.04e-3,
+    lambda: 0.002,
+    rd: 1,
+    rs: 1,
+    cgs: '2.8p',
+    cgd: '2.4p',
+  },
+  {
+    id: '2n5457',
+    name: '2N5457',
+    polarity: 'njf',
+    description: 'Low-noise general-purpose audio/RF N-channel JFET',
+    vto: -1.5,
+    beta: 1.1e-3,
+    lambda: 0.003,
+    rd: 1,
+    rs: 1,
+    cgs: '2.3p',
+    cgd: '2.3p',
+  },
+];
+
+export const JFET_PJF_MODELS: JfetModelDef[] = [
+  {
+    id: 'generic',
+    name: 'Generic PJF',
+    polarity: 'pjf',
+    description: 'General-purpose P-channel JFET (Vto=-2V, Beta=1mA/V²)',
+    vto: -2.0,
+    beta: 1.0e-3,
+    lambda: 0.01,
+    rd: 1,
+    rs: 1,
+    cgs: '2.5p',
+    cgd: '2.5p',
+  },
+  {
+    id: '2n5460',
+    name: '2N5460',
+    polarity: 'pjf',
+    description: 'General-purpose P-channel JFET amplifier/switch',
+    vto: -2.2,
+    beta: 0.9e-3,
+    lambda: 0.005,
+    rd: 1,
+    rs: 1,
+    cgs: '3p',
+    cgd: '2p',
+  },
+];
+
+export function getJfetModel(polarity: 'njf' | 'pjf', modelId?: string): JfetModelDef | undefined {
+  const list = polarity === 'njf' ? JFET_NJF_MODELS : JFET_PJF_MODELS;
+  return list.find(m => m.id.toLowerCase() === modelId?.toLowerCase());
+}
+
+export interface ResolvedJfetParams {
+  vto: number;
+  beta: number;
+  lambda: number;
+  rd: number;
+  rs: number;
+  cgs: string;
+  cgd: string;
+}
+
+export function resolveJfetParams(polarity: 'njf' | 'pjf', data: DeviceData): ResolvedJfetParams {
+  const d = data ?? {};
+  const m = getJfetModel(polarity, typeof d.model === 'string' ? d.model : undefined)
+    ?? (polarity === 'njf' ? JFET_NJF_MODELS[0] : JFET_PJF_MODELS[0]);
+  return {
+    vto: num(d.vto) ?? m.vto,
+    beta: num(d.beta) ?? m.beta,
+    lambda: num(d.lambda) ?? m.lambda,
+    rd: num(d.rd) ?? m.rd,
+    rs: num(d.rs) ?? m.rs,
+    cgs: str(d.cgs) ?? m.cgs,
+    cgd: str(d.cgd) ?? m.cgd,
   };
 }

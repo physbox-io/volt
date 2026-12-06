@@ -9,11 +9,11 @@
 
 import { presets } from './presets';
 
-export type ExampleShelf = 'Start here' | 'Analog & audio' | 'Timing & logic' | 'Power' | 'Microcontrollers' | 'Hardware in the loop' | 'Motors';
+export type ExampleShelf = 'Start here' | 'Analog & audio' | 'RF & radio' | 'Timing & logic' | 'Power' | 'Microcontrollers' | 'Hardware in the loop' | 'Motors';
 
 /** The order the shelves are shown in. */
 export const EXAMPLE_SHELVES: ExampleShelf[] = [
-  'Start here', 'Analog & audio', 'Timing & logic', 'Power', 'Microcontrollers', 'Hardware in the loop', 'Motors',
+  'Start here', 'Analog & audio', 'RF & radio', 'Timing & logic', 'Power', 'Microcontrollers', 'Hardware in the loop', 'Motors',
 ];
 
 /**
@@ -36,6 +36,11 @@ export const PRESET_SHELF: Record<string, { shelf: ExampleShelf; emoji: string }
   classABamp: { shelf: 'Analog & audio', emoji: '🎶' },
   currentMirror: { shelf: 'Analog & audio', emoji: '🪞' },
   portedSpeaker: { shelf: 'Analog & audio', emoji: '🔈' },
+
+  amEnvelopeReceiver: { shelf: 'RF & radio', emoji: '📻' },
+  colpittsAmTransmitter: { shelf: 'RF & radio', emoji: '📡' },
+  fm108FrontEnd: { shelf: 'RF & radio', emoji: '🎛️' },
+  qam1GhzMixer: { shelf: 'RF & radio', emoji: '🛰️' },
 
   astableMultivibrator: { shelf: 'Timing & logic', emoji: '⏱️' },
   timer555Blink: { shelf: 'Timing & logic', emoji: '⏲️' },

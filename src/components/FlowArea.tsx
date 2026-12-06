@@ -62,6 +62,14 @@ import { JumperNode } from './nodes/JumperNode';
 import { CutoutNode } from './nodes/CutoutNode';
 import { NetLabelNode } from './nodes/NetLabelNode';
 import { PowerRailNode } from './nodes/PowerRailNode';
+import { RfSourceNode } from './nodes/RfSourceNode';
+import { AntennaTxNode } from './nodes/AntennaTxNode';
+import { VaractorNode } from './nodes/VaractorNode';
+import { VarcapNode } from './nodes/VarcapNode';
+import { CrystalNode } from './nodes/CrystalNode';
+import { TlineNode } from './nodes/TlineNode';
+import { NjfNode, PjfNode } from './nodes/JfetNode';
+import { RfMixerNode } from './nodes/RfMixerNode';
 import { AuraEdge } from './AuraEdge';
 import { EdgePathContext, useEdgePaths, useHoveredEdgeId } from './edgePathContext';
 import { findNearestEdgeAtPoint, getHandleCoord } from '../utils/nodeGeometry';
@@ -128,6 +136,15 @@ const nodeTypes = {
   cutout: CutoutNode,
   netlabel: NetLabelNode,
   powerrail: PowerRailNode,
+  rf_source: RfSourceNode,
+  antenna_tx: AntennaTxNode,
+  varactor: VaractorNode,
+  varcap: VarcapNode,
+  crystal: CrystalNode,
+  tline: TlineNode,
+  njf: NjfNode,
+  pjf: PjfNode,
+  rf_mixer: RfMixerNode,
 };
 
 let nodeId = 1;

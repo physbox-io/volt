@@ -27,17 +27,24 @@ export const DESIGNATOR_PREFIXES: Record<string, string> = {
   potentiometer: 'RV',
   ldr: 'R',
   capacitor: 'C',
+  varcap: 'VC',
   inductor: 'L',
   transformer: 'T',
+  crystal: 'Y',
+  tline: 'TL',
 
   diode: 'D',
   zener: 'D',
   led: 'D',
+  varactor: 'D',
 
   npn: 'Q',
   pnp: 'Q',
   nmos: 'Q',
   pmos: 'Q',
+  njf: 'J',
+  pjf: 'J',
+  rf_mixer: 'U',
 
   // Every integrated circuit, the logic gates included: a gate on a schematic
   // is one gate of a package, and it is a U when it is fitted.
@@ -68,6 +75,8 @@ export const DESIGNATOR_PREFIXES: Record<string, string> = {
   voltage: 'V',
   acvoltage: 'V',
   signalgen: 'V',
+  rf_source: 'ANT',
+  antenna_tx: 'ANT',
   currentsource: 'I',
   meshsignal: 'V',
 

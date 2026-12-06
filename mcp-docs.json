@@ -42,7 +42,7 @@
     "circuit_get_screenshot": "Capture the schematic as a PNG. The frame is the CIRCUIT, not the viewport: every component is fitted into the image with a margin, so the picture does not depend on where the user happens to have scrolled and two calls of the same circuit give the same image. Returns { ok, dataUrl, width, height }; errors when the canvas is empty. Use it to check a layout — whether parts overlap, whether a wire runs where you meant it to — after building a circuit.",
     "circuit_get_state": "Return full PhysBox: Volt state: nodes, edges, isSimulating, selectedPreset, probeMode, advisories, and designators.",
     "circuit_get_summary": "Return a lightweight summary of circuit components (with designators), wires, active advisories (ERC, ratings, solver warnings), sweepableTargets, probePoints, and sweepSources, excluding heavy waveform arrays.",
-    "circuit_get_waveforms": "Return transient waveforms (voltage/current time series) for components and wires after simulation runs. Downsampled to `maxPoints` (default 500, max 5000, preserving endpoints) so high-frequency runs stay bounded; pass `nodeIds` to fetch only specific nodes and their incident wires.",
+    "circuit_get_waveforms": "Return transient waveforms (voltage/current time series) for components and wires after simulation runs. Downsampled to `maxPoints` (default 500, max 5000, preserving endpoints) so high-frequency runs stay bounded; pass `nodeIds` to fetch only specific nodes and their incident wires, optional `tStart`/`tEnd` zoom window (in milliseconds, matching `voltageData[].t`), and `envelope: true` for min/max envelope-preserving decimation on RF signals.",
     "circuit_list_mcu_presets": "The built-in MCU presets, to start from a real part rather than assembling pins by hand. Returns one entry per preset: { key, name, description, style, pinCount, isSmd, pins } where pins is the list of pin ids. Pass a key as circuit_define_mcu's presetKey.",
     "circuit_list_presets": "List all available built-in and user-saved circuit presets.",
     "circuit_load_preset": "Load a named circuit preset (e.g., basicBlink, timer555Blink, sineAudio, bjtAmp, micSpeaker, classBamp, classABamp, bridgeRectifier, mcuBlink, mcuSpeaker, mcuAnalogOut, mcuAnalogIn, mcuPassThrough, mcuCleanAudioSampler, mixedLogicBlink, opAmpAmp, boostConverter, bistableMultivibrator, astableMultivibrator, potDimmer, sevenSegDirect, currentMirror, buckConverter, transformerRectifier, dffBlinker, heltecLightToFreqHIL, heltecGPIOToCYDSpeakerHIL, ldrWebcamDemo).",
@@ -70,7 +70,7 @@
     "circuit_machine_preview_resume": "What a run from a given line would send before the program picks up, without sending anything. Read-only, never gated. `fromLine` is a whole line in the progress numbering.\n\nReturns `preamble` (the lines a run from would send first), `descendsToZ` (the work Z the preamble goes back down to, null when it makes no descent: a laser, or a line at a tool change), `totalLines`, and `uncertain`/`uncertainBecause` when the scan of the program behind that line could not be sure of the state. Check `descendsToZ` against the work before calling circuit_machine_resume_from_line. `ok: false` when no program has run and none was restored. The same shape in all three apps.",
     "circuit_mill_pcb": "Mill the board on the canvas: isolation, drilling and profiling, streamed to the machine. Needs the machine armed. This is the one that cuts.\n\nBefore calling it, the board should be laid out and checked (circuit_get_pcb_layout), the blank clamped, XY and Z zeroed, and ideally framed. It refuses rather than cutting a board that is not ready, and each refusal names the fix:\n- Any net that would not route. A single-layer board missing its hardest connections looks finished and is scrap; fix it with a `jumper` part or by moving a component.\n- Any design rule violation.\n- A Z datum that has not been confirmed this session. GRBL keeps the work offset in EEPROM across boards and tools, so one that reads back perfectly may belong to a different setup entirely.\n- A loaded height map that no longer describes this setup.\n\nIf a probed height map is loaded it is applied automatically, and the summary says so. The job streams line by line and stops by itself at every tool change — call circuit_machine_status to see the pause, tell the user which bit to fit, and after the FIRST change the job will not resume until Z has been re-zeroed for the new bit, because a different bit is a different length and the old datum would gouge.\n\nReturns immediately with the job under way; poll circuit_machine_status for progress.\n\n`options` overrides the saved machining settings for this call only. The one that changes the board rather than the cut is `mirrorSingleSided` (default true): a 1-layer board is cut as the mirror of its layout so that it assembles the right way round from the bare face, which is the face through-hole parts go into. Clear it only when the parts are seated on the copper face instead. Two-layer boards ignore it. Pass `rubOutClearing: true` to also mill away the copper between nets, leaving only traces and pads: the profile end mill pockets it out after drilling, and gaps too narrow for that end mill keep their foil (circuit_get_pcb_preview shows what is left in grey).",
     "circuit_reset": "Reset the simulation to t=0, leaving the circuit itself untouched. Stops the run and strips the results it painted onto the canvas: node voltages, scope traces, per-edge currents, MCU logs and any initial conditions carried over. Use it before a fresh circuit_run_sim when you want to be certain the waveforms you read back are from this run — circuit_stop_sim alone leaves the old ones in place, and they look identical to new ones.",
-    "circuit_run_sim": "Trigger a SPICE simulation or analysis in PhysBox: Volt.\n\n- Default (`analysis` omitted or `'tran'`): runs transient simulation (optional `simLength` in seconds, `simResolution` `'normal'|'high'`) and paints waveforms onto the canvas. Returns a compact summary `{ ok, portToNet, advisories, ercAdvisories, ratingAdvisories, runAdvisories, sampleCount, tStartMs, tEndMs }` on success (fetch waveforms with `circuit_get_waveforms`), or `{ ok: false, error, diagnosis, advisories, ercAdvisories }` if the solver refuses.\n- `analysis='op'`: solves the DC operating point (`.op`) and returns `{ ok, voltages, portVoltages, portToNet, probePoints, advisories }`.\n- `analysis='ac'`: runs a small-signal frequency sweep (`.ac`) from `fStart` to `fStop` (Hz) at `pointsPerDecade`, driving `sourceNodeId` (defaults to first AC-capable source) and probing `outputNet` (defaults to first probe point). Returns `{ ok, freqHz, magDb, phaseDeg, cornerHz, sources, probePoints }`.\n- `analysis='step'` (or `'sweep'`): steps a component parameter (`nodeId`, `param` — e.g. `'resistance'`, `'capacitance'`, `'inductance'`, `'position'`, `'voltage'`, `'current'`, `'frequency'`, `'amplitude'`, `'dutyCycle'`, `'zenerVoltage'`, `'lightLevel'`) across either a range (`start`, `stop`, `steps`, `scale='log'|'linear'`) or an explicit list (`values` or `valuesList`, e.g. `'1k, 2.2k, 4.7k, 10k'`) in `domain='ac'|'tran'|'op'` without mutating the schematic.",
+    "circuit_run_sim": "Trigger a SPICE simulation or analysis in PhysBox: Volt.\n\n- Default (`analysis` omitted or `'tran'`): runs transient simulation (optional `simLength` in seconds, `simResolution` `'normal'|'high'`, `maxTimestep` in seconds, `uic` boolean) and paints waveforms onto the canvas. Returns a compact summary `{ ok, portToNet, advisories, ercAdvisories, ratingAdvisories, runAdvisories, sampleCount, tStartMs, tEndMs }` on success (fetch waveforms with `circuit_get_waveforms`), or `{ ok: false, error, diagnosis, advisories, ercAdvisories }` if the solver refuses.\n- `analysis='op'`: solves the DC operating point (`.op`) and returns `{ ok, voltages, portVoltages, portToNet, probePoints, advisories }`.\n- `analysis='ac'`: runs a small-signal frequency sweep (`.ac`) from `fStart` to `fStop` (Hz) at `pointsPerDecade`, driving `sourceNodeId` (defaults to first AC-capable source, including `rf_source`) and probing `outputNet` (defaults to first probe point). Returns `{ ok, freqHz, magDb, phaseDeg, cornerHz, peakFreqHz, peakMagDb, lower3dBHz, upper3dBHz, bandwidthHz, qFactor, sources, probePoints }`.\n- `analysis='fft'` (or `'spectrum'`): runs transient simulation and computes a uniform-resampled RF spectrum (`carrierFreqHz`, `carrierPowerDbm`, `noiseFloorDbm`, `noiseFloorDbmHz`, `snrDb`, `sfdrDb`, `thdPct`, `occupiedBwHz`, `bins`, and optional IQ `constellation` + `evmPct`).\n- `analysis='step'` (or `'sweep'`): steps a component parameter (`nodeId`, `param` — e.g. `'resistance'`, `'capacitance'`, `'inductance'`, `'position'`, `'voltage'`, `'current'`, `'frequency'`, `'amplitude'`, `'dutyCycle'`, `'zenerVoltage'`, `'lightLevel'`, `'signalLevelDbm'`, `'noiseFloorDbmHz'`, `'carrierFreqHz'`, `'l_pri'`, `'l_sec'`, `'k'`) across either a range (`start`, `stop`, `steps`, `scale='log'|'linear'`) or an explicit list (`values` or `valuesList`, e.g. `'1k, 2.2k, 4.7k, 10k'`) in `domain='ac'|'tran'|'op'` without mutating the schematic.",
     "circuit_save_preset": "Save the current active circuit canvas as a custom user preset. Always pass noteCard: a markdown string describing THIS circuit, which the app puts up as a note card beside the canvas whenever the preset is loaded. This is the card that comes back up whenever the preset is loaded, so a preset saved without one reopens with nothing explaining it. For the circuit currently on the canvas, use circuit_set_note_cards instead — the two are separate, and saving a preset does not capture the live card. Shape it like the built-in presets' cards (circuit_load_preset one and read its card on screen): a `#` title naming the circuit, a sentence on what it does, a `## How it works` walking the signal through the stages, and the values that set its behaviour — supply rail, the RC or divider figures, the frequency or gain they work out to — quoted from the components actually on the canvas. Optional recommendedSimLength (seconds) sets how long circuit_run_sim runs by default when the preset is loaded; give it one when the interesting behaviour takes longer than a default run to appear. A preset also carries the routed board when one has been laid out: the placement and route are saved alongside the CAM settings, so circuit_get_pcb_layout, circuit_get_pcb_preview and the mill path reuse it instead of re-routing. That preserves the board the user actually approved — routing is a search, and re-running it on a different machine can return a different board — so save the preset once the layout is right, not only once the schematic is.",
     "circuit_set_circuit": "Set both components and wires and optionally trigger SPICE simulation in a single atomic operation (supports optional `simLength` and `simResolution` when `runSim` is true; reports `warnings` if any edge uses an unrecognized handle ID).",
     "circuit_set_edges": "Replace all wires in the PhysBox: Volt canvas.",
@@ -252,6 +252,49 @@
       "junction": [
         "in",
         "out"
+      ],
+      "rf_source": [
+        "out",
+        "gnd",
+        "mod_in"
+      ],
+      "antenna_tx": [
+        "in",
+        "gnd"
+      ],
+      "varcap": [
+        "in",
+        "out"
+      ],
+      "varactor": [
+        "anode",
+        "cathode"
+      ],
+      "crystal": [
+        "in",
+        "out"
+      ],
+      "tline": [
+        "in",
+        "gnd_in",
+        "out",
+        "gnd_out"
+      ],
+      "njf": [
+        "d",
+        "g",
+        "s"
+      ],
+      "pjf": [
+        "d",
+        "g",
+        "s"
+      ],
+      "rf_mixer": [
+        "rf_in",
+        "lo_in",
+        "if_out",
+        "gnd"
       ],
       "and": [
         "in1",

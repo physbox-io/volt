@@ -153,3 +153,174 @@ export function formatVolts(v: number): string {
   if (a >= 1e-6) return `${(v * 1e6).toFixed(0)} µV`;
   return '0 V';
 }
+
+
+export interface BandpassMetrics {
+  peakFreqHz: number;
+  peakMagDb: number;
+  lower3dBHz: number | null;
+  upper3dBHz: number | null;
+  bandwidthHz: number | null;
+  qFactor: number | null;
+}
+
+/**
+ * Computes bandpass / resonant tank metrics from an AC Bode trace:
+ * peak frequency, peak magnitude (dB), lower and upper -3 dB crossings,
+ * -3 dB bandwidth, and loaded Q = f_peak / BW.
+ */
+export function bandpassMetrics(trace: BodeTrace | null): BandpassMetrics | null {
+  if (!trace || trace.magDb.length < 3) return null;
+  let peakIdx = 0;
+  let peakMagDb = -Infinity;
+  for (let i = 0; i < trace.magDb.length; i++) {
+    if (trace.magDb[i] > peakMagDb) {
+      peakMagDb = trace.magDb[i];
+      peakIdx = i;
+    }
+  }
+  if (!Number.isFinite(peakMagDb)) return null;
+  const peakFreqHz = trace.freqHz[peakIdx];
+  const target = peakMagDb - 3;
+
+  const scan = (from: number, to: number, step: number): number | null => {
+    for (let i = from; step > 0 ? i <= to : i >= to; i += step) {
+      const prev = i - step;
+      if (prev < 0 || prev >= trace.magDb.length) continue;
+      const a = trace.magDb[prev];
+      const b = trace.magDb[i];
+      if (a >= target && b <= target && a > b) {
+        if (a === target) return trace.freqHz[prev];
+        const fa = Math.log10(Math.max(trace.freqHz[prev], 1e-12));
+        const fb = Math.log10(Math.max(trace.freqHz[i], 1e-12));
+        const k = (a - target) / (a - b);
+        return 10 ** (fa + (fb - fa) * k);
+      }
+    }
+    return null;
+  };
+
+  const lower3dBHz = scan(peakIdx - 1, 0, -1);
+  const upper3dBHz = scan(peakIdx + 1, trace.magDb.length - 1, 1);
+  const bandwidthHz = lower3dBHz !== null && upper3dBHz !== null && upper3dBHz > lower3dBHz
+    ? upper3dBHz - lower3dBHz
+    : null;
+  const qFactor = bandwidthHz !== null && bandwidthHz > 0 ? peakFreqHz / bandwidthHz : null;
+
+  return {
+    peakFreqHz,
+    peakMagDb,
+    lower3dBHz,
+    upper3dBHz,
+    bandwidthHz,
+    qFactor,
+  };
+}
+
+export interface NoiseAnalysisTrace {
+  freqHz: number[];
+  onoiseVPerRtHz: number[];
+  inoiseVPerRtHz: number[];
+  onoiseDbmHz: number[];
+}
+
+/** Parses ngspice `.noise` output into output/input noise spectral density arrays. */
+export function readNoiseAnalysis(
+  result: SpiceResult | SpiceComplexResult | null | undefined,
+  z0 = 50,
+): NoiseAnalysisTrace | null {
+  if (!result?.variableNames || !result.data) return null;
+  const names = result.variableNames.map(n => n.toLowerCase());
+  const freqIdx = names.findIndex(n => n === 'frequency' || n === 'freq');
+  const onoiseIdx = names.findIndex(n => n.includes('onoise'));
+  const inoiseIdx = names.findIndex(n => n.includes('inoise'));
+  if (freqIdx === -1 || onoiseIdx === -1) return null;
+
+  const extractNum = (v: unknown): number => {
+    if (typeof v === 'number') return v;
+    if (v && typeof v === 'object' && 'real' in v) return Number((v as { real: number }).real);
+    return 0;
+  };
+
+  const rawFreq = result.data[freqIdx]?.values ?? [];
+  const rawOnoise = result.data[onoiseIdx]?.values ?? [];
+  const rawInoise = inoiseIdx >= 0 ? (result.data[inoiseIdx]?.values ?? []) : [];
+  const len = Math.min(rawFreq.length, rawOnoise.length);
+
+  const freqHz: number[] = [];
+  const onoiseVPerRtHz: number[] = [];
+  const inoiseVPerRtHz: number[] = [];
+  const onoiseDbmHz: number[] = [];
+
+  for (let i = 0; i < len; i++) {
+    const f = extractNum(rawFreq[i]);
+    const on = Math.abs(extractNum(rawOnoise[i]));
+    const inN = i < rawInoise.length ? Math.abs(extractNum(rawInoise[i])) : 0;
+    freqHz.push(f);
+    onoiseVPerRtHz.push(on);
+    inoiseVPerRtHz.push(inN);
+    const pDensityW = (on * on) / z0;
+    onoiseDbmHz.push(pDensityW > 1e-30 ? 10 * Math.log10(pDensityW) + 30 : -270);
+  }
+
+  return { freqHz, onoiseVPerRtHz, inoiseVPerRtHz, onoiseDbmHz };
+}
+
+export interface RfLoadMetrics {
+  vPeak: number;
+  vRms: number;
+  powerWatts: number;
+  powerMw: number;
+  powerDbm: number;
+  vswr: number;
+  returnLossDb: number;
+}
+
+/**
+ * Computes delivered RF power, peak/RMS voltage, VSWR, and return loss
+ * for a TX antenna / RF load (`resistanceOhm + j*reactanceOhm`) relative to `z0` (50 Ω).
+ */
+export function computeRfLoadMetrics(
+  voltages: number[],
+  resistanceOhm = 50,
+  reactanceOhm = 0,
+  z0 = 50,
+): RfLoadMetrics {
+  const r = Math.max(0.1, resistanceOhm);
+  const x = Number.isFinite(reactanceOhm) ? reactanceOhm : 0;
+  // Reflection coefficient Gamma = (Z - Z0) / (Z + Z0)
+  const numRe = r - z0;
+  const numIm = x;
+  const denRe = r + z0;
+  const denIm = x;
+  const gamma = Math.hypot(numRe, numIm) / Math.max(1e-12, Math.hypot(denRe, denIm));
+  const vswr = gamma >= 0.9999 ? 9999 : (1 + gamma) / (1 - gamma);
+  const returnLossDb = gamma > 1e-12 ? -20 * Math.log10(gamma) : 100;
+
+  if (!voltages || voltages.length === 0) {
+    return { vPeak: 0, vRms: 0, powerWatts: 0, powerMw: 0, powerDbm: -200, vswr, returnLossDb };
+  }
+
+  // Use second half of trace (steady state) and remove DC mean
+  const start = Math.floor(voltages.length / 2);
+  let mean = 0;
+  const count = voltages.length - start;
+  for (let i = start; i < voltages.length; i++) mean += voltages[i];
+  mean /= Math.max(1, count);
+
+  let sumSq = 0;
+  let vPeak = 0;
+  for (let i = start; i < voltages.length; i++) {
+    const v = voltages[i] - mean;
+    const absV = Math.abs(v);
+    if (absV > vPeak) vPeak = absV;
+    sumSq += v * v;
+  }
+  const vRms = Math.sqrt(sumSq / Math.max(1, count));
+  const zMagSq = r * r + x * x;
+  const powerWatts = (vRms * vRms * r) / Math.max(1e-12, zMagSq);
+  const powerMw = powerWatts * 1e3;
+  const powerDbm = powerWatts > 1e-20 ? 10 * Math.log10(powerWatts) + 30 : -200;
+
+  return { vPeak, vRms, powerWatts, powerMw, powerDbm, vswr, returnLossDb };
+}

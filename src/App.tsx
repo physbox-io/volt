@@ -118,7 +118,7 @@ import {
   summariseSpiceWarnings,
   type SpiceAnalysisKind,
 } from './utils/simDiagnostics';
-import { readOperatingPoint } from './utils/analysisResults';
+import { readOperatingPoint, computeRfLoadMetrics } from './utils/analysisResults';
 import { unpackResult } from './utils/simTransfer';
 import { withoutRunReadings } from './utils/runReadings';
 import { AdvisoryPanel } from './components/AdvisoryPanel';
@@ -619,7 +619,7 @@ export default function App() {
     nodesOverride?: Node[],
     customICs?: Record<string, number>,
     edgesOverride?: Edge[],
-    simOptions?: { simLength?: number; simResolution?: 'normal' | 'high' }
+    simOptions?: { simLength?: number; simResolution?: 'normal' | 'high'; maxTimestep?: number; uic?: boolean }
   ) => {
     const seq = ++simSeqRef.current;
     if (autoRerunTimerRef.current) {
@@ -692,7 +692,15 @@ export default function App() {
 
       const sketches = runSketches(currentNodes, activeSimLength);
       let mcuLogs = sketches.logs;
-      const firstPass = generateSpiceNetlist(currentNodes, activeEdges, { simLength: activeSimLength, simResolution: activeSimResolution, mcuDrives: sketches.drives, initialConditions: customICs !== undefined ? customICs : initialConditions });
+      const firstPass = generateSpiceNetlist(currentNodes, activeEdges, {
+        simLength: activeSimLength,
+        simResolution: activeSimResolution,
+        mcuDrives: sketches.drives,
+        initialConditions: customICs !== undefined ? customICs : initialConditions,
+        maxTimestep: simOptions?.maxTimestep,
+        uic: simOptions?.uic,
+        autoOscillatorKick: true,
+      });
       let netlist = firstPass.netlist;
       let portToNet = firstPass.portToNet;
       let netlistPins = firstPass.pins;
@@ -738,7 +746,15 @@ export default function App() {
          for (const mcu of mcuNodes) mcu.data.state = undefined;
          const replay = runSketches(currentNodes, activeSimLength, mcuWaveforms);
          mcuLogs = replay.logs;
-         const pass2 = generateSpiceNetlist(currentNodes, activeEdges, { simLength: activeSimLength, simResolution: activeSimResolution, mcuDrives: replay.drives, initialConditions: customICs !== undefined ? customICs : initialConditions });
+         const pass2 = generateSpiceNetlist(currentNodes, activeEdges, {
+           simLength: activeSimLength,
+           simResolution: activeSimResolution,
+           mcuDrives: replay.drives,
+           initialConditions: customICs !== undefined ? customICs : initialConditions,
+           maxTimestep: simOptions?.maxTimestep,
+           uic: simOptions?.uic,
+           autoOscillatorKick: true,
+         });
          netlist = pass2.netlist;
          portToNet = pass2.portToNet;
          netlistPins = pass2.pins;
@@ -951,6 +967,22 @@ export default function App() {
           let vd: PwlPoint[] = [];
           if (graph) vd = graph.timestamps_ms.map((t, i) => ({ t, v: graph.voltage_levels[i] - (gnd ? gnd.voltage_levels[i] : 0) }));
           newNode.data = { ...newNode.data, voltageData: vd };
+        } else if (n.type === 'antenna_tx') {
+          const graph = findGraph(portToNet[`${n.id}-in`]);
+          const gnd = findGraph(portToNet[`${n.id}-gnd`]);
+          if (graph) {
+            const volts = graph.voltage_levels.map((v, i) => v - (gnd ? gnd.voltage_levels[i] : 0));
+            const r = Number(n.data.resistance) || 50;
+            const x = Number(n.data.reactance) || 0;
+            const rf = computeRfLoadMetrics(volts, r, x, 50);
+            newNode.data = {
+              ...newNode.data,
+              rfPowerDbm: rf.powerDbm,
+              rfPowerMw: rf.powerMw,
+              vswr: rf.vswr,
+              vPeak: rf.vPeak,
+            };
+          }
         } else if (n.type === 'mcu') {
           newNode.data.logs = mcuLogs[n.id];
         } else if (n.type === 'dcmotor' || n.type === 'stepper' || n.type === 'fuse') {

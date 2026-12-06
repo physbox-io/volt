@@ -14,7 +14,7 @@ import type { PinRef } from './spice';
 import { pinLabel } from './erc';
 
 /** Node types that emit a `V` card, and so can drive a sweep. */
-export const AC_DRIVE_TYPES = new Set(['signalgen', 'acvoltage', 'voltage', 'microphone']);
+export const AC_DRIVE_TYPES = new Set(['signalgen', 'acvoltage', 'voltage', 'microphone', 'rf_source']);
 
 const INSTRUMENT_TYPES = new Set(['scope', 'multimeter']);
 
@@ -22,15 +22,15 @@ const INSTRUMENT_TYPES = new Set(['scope', 'multimeter']);
 const ACTIVE_TYPES = new Set([
   'opamp', 'timer555', 'dff', 'mcu', 'heltec_v4',
   'and', 'or', 'nand', 'nor', 'xor', 'not',
-  'npn', 'pnp', 'nmos', 'pmos',
+  'npn', 'pnp', 'nmos', 'pmos', 'njf', 'pjf', 'rf_mixer',
 ]);
 
 /** The handles those parts drive out of. */
-const DRIVING_HANDLES = new Set(['out', 'q', 'qbar', 'c', '3']);
+const DRIVING_HANDLES = new Set(['out', 'q', 'qbar', 'c', '3', 'if_out']);
 
 function isDrivingHandle(nodeType: string, handleId: string): boolean {
   if (DRIVING_HANDLES.has(handleId)) return true;
-  return handleId === 'd' && (nodeType === 'nmos' || nodeType === 'pmos');
+  return handleId === 'd' && (nodeType === 'nmos' || nodeType === 'pmos' || nodeType === 'njf' || nodeType === 'pjf');
 }
 
 /**

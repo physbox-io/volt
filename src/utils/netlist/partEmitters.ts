@@ -33,6 +33,14 @@ import { stepdriver } from './parts/stepdriver';
 import { hbridge } from './parts/hbridge';
 import { fuse } from './parts/fuse';
 import { meshsignal } from './parts/meshsignal';
+import { rfSource } from './parts/rfSource';
+import { varactor } from './parts/varactor';
+import { varcap } from './parts/varcap';
+import { crystal } from './parts/crystal';
+import { tline } from './parts/tline';
+import { antennaTx } from './parts/rfLoad';
+import { njf, pjf } from './parts/jfet';
+import { rfMixer } from './parts/rfMixer';
 
 /**
  * How each part type reaches SPICE, by `node.type`. A new part is a file in
@@ -83,4 +91,13 @@ export const partEmitters: Record<string, PartEmitter> = {
   hbridge,
   fuse,
   meshsignal,
+  rf_source: rfSource,
+  varactor,
+  varcap,
+  crystal,
+  tline,
+  antenna_tx: antennaTx,
+  njf,
+  pjf,
+  rf_mixer: rfMixer,
 };

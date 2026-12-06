@@ -45,6 +45,16 @@ export function TransformerProperties({ node, updateData }: NodePropertiesProps)
                       className="w-full text-sm border border-gray-300 rounded px-2 py-1 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:border-emerald-500 focus:outline-none"
                     />
       </div>
+      <div className="mb-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean((node.data as Record<string, unknown>).centerTapped)}
+            onChange={e => updateData('centerTapped', e.target.checked)}
+          />
+          Center-Tapped Secondary (CT)
+        </label>
+      </div>
     </>
   );
 }
@@ -117,6 +127,26 @@ export function TransformerNode({ id, data, selected }: NodeProps<Node<Transform
         className="w-2 h-2 bg-emerald-500 !border-0" 
         style={{ top: '75%', left: '100%' }}
       />
+
+      {/* Optional Center-Tap (CT) Terminal on Secondary */}
+      {Boolean((data as Record<string, unknown>).centerTapped) && (
+        <>
+          <Handle
+            type="target"
+            position={Position.Right}
+            id="ct"
+            className="w-2 h-2 bg-amber-500 !border-0"
+            style={{ top: '50%', left: '100%' }}
+          />
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="ct"
+            className="w-2 h-2 bg-amber-500 !border-0"
+            style={{ top: '50%', left: '100%' }}
+          />
+        </>
+      )}
 
       {/* Transformer Symbol SVG */}
       <svg 

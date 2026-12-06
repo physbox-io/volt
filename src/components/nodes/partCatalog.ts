@@ -77,6 +77,17 @@ export const PART_CATALOG: CatalogPart[] = [
   { type: 'mountinghole', name: 'Mounting Hole', label: 'Mount', keywords: 'screw m3 standoff', section: 'PCB / Mechanical' },
   { type: 'jumper', name: 'Wire Jumper', label: 'Jumper', keywords: 'bridge link unrouted', section: 'PCB / Mechanical' },
   { type: 'cutout', name: 'Board Cutout', label: 'Cutout', keywords: 'slot window milling', section: 'PCB / Mechanical' },
+
+  // RF & Radio
+  { type: 'rf_source', name: 'RF Source / RX Antenna', keywords: 'radio antenna am fm qam noise channel receiver ifa pcb', section: 'RF & Radio' },
+  { type: 'antenna_tx', name: 'TX Antenna / RF Load', keywords: 'transmitter antenna load vswr 50 ohm ifa meander patch loop pcb', section: 'RF & Radio' },
+  { type: 'varcap', name: 'Variable Capacitor', keywords: 'trimmer tuning cap varcap tank', section: 'RF & Radio' },
+  { type: 'varactor', name: 'Varactor Diode', keywords: 'varicap bb105 mv2109 smv1231 vco tuning', section: 'RF & Radio' },
+  { type: 'crystal', name: 'Quartz Crystal', keywords: 'xtal resonator 455khz 10.7mhz oscillator', section: 'RF & Radio' },
+  { type: 'tline', name: 'Transmission Line', keywords: 'coax microstrip stub quarter wave impedance', section: 'RF & Radio' },
+  { type: 'njf', name: 'N-Channel JFET', keywords: 'jfet j310 2n3819 mpf102 lna rf transistor', section: 'RF & Radio' },
+  { type: 'pjf', name: 'P-Channel JFET', keywords: 'jfet 2n5460 rf transistor', section: 'RF & Radio' },
+  { type: 'rf_mixer', name: 'RF Mixer', keywords: 'multiplier superhet if lo converter', section: 'RF & Radio' },
 ];
 
 /** A part's key in the launcher: the type alone is not unique (two rails). */

@@ -21,12 +21,32 @@ export interface PadSpec {
   role?: PadRole;        // Defaults to 'signal' when absent
 }
 
+export interface AntennaCopperTrace {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  widthMm: number;
+}
+
+export interface FootprintKeepoutZone {
+  x: number;
+  y: number;
+  widthMm: number;
+  heightMm: number;
+  reason?: string;
+}
+
 export interface ComponentFootprint {
-  packageId: string;     // e.g. 'DIP-8', '0805', 'HEADER-1x04'
+  packageId: string;     // e.g. 'DIP-8', '0805', 'HEADER-1x04', 'PCB-IFA-2G4'
   name: string;
   widthMm: number;       // Courtyard physical width in mm
   heightMm: number;      // Courtyard physical height in mm
   pads: PadSpec[];
+  /** Radiating copper trace segments for on-PCB trace antennas (relative to component center, mm). */
+  copperTraces?: AntennaCopperTrace[];
+  /** Ground-pour / routing keepout region (e.g. under on-PCB antenna elements). */
+  keepoutZone?: FootprintKeepoutZone;
   /**
    * Set when the requested package could not be resolved and this footprint is
    * a guess. The exporter turns it into a DRC warning — a silently substituted
@@ -258,6 +278,173 @@ const RAW_STANDARD_FOOTPRINTS: Record<string, ComponentFootprint> = {
       { pinNumber: '8', x: 3.81, y: -1.27, padWidth: 1.6, padHeight: 1.6, shape: 'circle', drillDiameter: 0.9 },
     ],
   },
+  // --- RF & Radio Component Footprints ---
+  'HC-49S': {
+    packageId: 'HC-49S',
+    name: 'HC-49/S Quartz Crystal (4.88mm pitch)',
+    widthMm: 11.4,
+    heightMm: 4.8,
+    pads: [
+      { pinNumber: '1', x: -2.44, y: 0, padWidth: 1.8, padHeight: 1.8, shape: 'circle', drillDiameter: 0.8 },
+      { pinNumber: '2', x: 2.44, y: 0, padWidth: 1.8, padHeight: 1.8, shape: 'circle', drillDiameter: 0.8 },
+    ],
+  },
+  'TRIMMER-CAP': {
+    packageId: 'TRIMMER-CAP',
+    name: 'RF Trimmer / Variable Capacitor (5.0mm pitch)',
+    widthMm: 6.5,
+    heightMm: 6.5,
+    pads: [
+      { pinNumber: '1', x: -2.5, y: 0, padWidth: 1.8, padHeight: 1.8, shape: 'circle', drillDiameter: 0.9 },
+      { pinNumber: '2', x: 2.5, y: 0, padWidth: 1.8, padHeight: 1.8, shape: 'circle', drillDiameter: 0.9 },
+    ],
+  },
+  'TOROID-RF': {
+    packageId: 'TOROID-RF',
+    name: 'Toroidal / Radial RF Inductor (5.08mm pitch)',
+    widthMm: 10.0,
+    heightMm: 6.0,
+    pads: [
+      { pinNumber: '1', x: -2.54, y: 0, padWidth: 1.8, padHeight: 1.8, shape: 'circle', drillDiameter: 0.9 },
+      { pinNumber: '2', x: 2.54, y: 0, padWidth: 1.8, padHeight: 1.8, shape: 'circle', drillDiameter: 0.9 },
+    ],
+  },
+  'IF-CAN-5P': {
+    packageId: 'IF-CAN-5P',
+    name: 'Shielded IF Transformer Can (10×10mm, 5-pin center-tapped)',
+    widthMm: 10.5,
+    heightMm: 10.5,
+    pads: [
+      { pinNumber: '1', x: -2.54, y: 2.54, padWidth: 1.6, padHeight: 1.6, shape: 'circle', drillDiameter: 0.8 },
+      { pinNumber: '2', x: -2.54, y: -2.54, padWidth: 1.6, padHeight: 1.6, shape: 'circle', drillDiameter: 0.8 },
+      { pinNumber: '3', x: 2.54, y: 2.54, padWidth: 1.6, padHeight: 1.6, shape: 'circle', drillDiameter: 0.8 },
+      { pinNumber: '4', x: 2.54, y: 0, padWidth: 1.6, padHeight: 1.6, shape: 'circle', drillDiameter: 0.8 },
+      { pinNumber: '5', x: 2.54, y: -2.54, padWidth: 1.6, padHeight: 1.6, shape: 'circle', drillDiameter: 0.8 },
+    ],
+  },
+  'SMA-EDGE': {
+    packageId: 'SMA-EDGE',
+    name: 'SMA Edge-Launch Coax RF Connector (50 Ω)',
+    widthMm: 9.6,
+    heightMm: 6.5,
+    pads: [
+      { pinNumber: '1', x: 0, y: 0, padWidth: 1.5, padHeight: 4.0, shape: 'rect', drillDiameter: 0 },
+      { pinNumber: '2', x: -3.2, y: 0, padWidth: 2.2, padHeight: 4.0, shape: 'rect', drillDiameter: 0 },
+      { pinNumber: '3', x: 3.2, y: 0, padWidth: 2.2, padHeight: 4.0, shape: 'rect', drillDiameter: 0, role: 'mechanical' },
+    ],
+  },
+  // --- On-PCB Copper Trace Antennas ---
+  'PCB-IFA-2G4': {
+    packageId: 'PCB-IFA-2G4',
+    name: 'On-PCB 2.4 GHz Inverted-F Antenna (BLE/Wi-Fi, 25×7mm)',
+    widthMm: 25.0,
+    heightMm: 7.5,
+    pads: [
+      // Pin 1 = 50 Ω RF Feed, Pin 2 = GND shorting stub
+      { pinNumber: '1', x: -6.0, y: -3.0, padWidth: 1.2, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+      { pinNumber: '2', x: -11.0, y: -3.0, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+    ],
+    copperTraces: [
+      // GND shorting leg up to radiating bar
+      { x1: -11.0, y1: -3.0, x2: -11.0, y2: 2.8, widthMm: 1.0 },
+      // 50 Ω feed leg up to radiating bar
+      { x1: -6.0, y1: -3.0, x2: -6.0, y2: 2.8, widthMm: 1.0 },
+      // Quarter-wave horizontal radiating arm (~22.5 mm on FR-4)
+      { x1: -11.0, y1: 2.8, x2: 11.5, y2: 2.8, widthMm: 1.2 },
+      // Open-end tip fold for compact tuning
+      { x1: 11.5, y1: 2.8, x2: 11.5, y2: 0.2, widthMm: 1.2 },
+    ],
+    keepoutZone: { x: 0, y: 0.2, widthMm: 25.0, heightMm: 7.0, reason: 'PCB IFA 2.4 GHz antenna clearance — no ground pour' },
+  },
+  'PCB-MEANDER-915': {
+    packageId: 'PCB-MEANDER-915',
+    name: 'On-PCB 915 MHz Meander Monopole Antenna (LoRa/ISM, 32×10mm)',
+    widthMm: 32.0,
+    heightMm: 10.5,
+    pads: [
+      { pinNumber: '1', x: -14.0, y: -4.2, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+      { pinNumber: '2', x: -11.0, y: -4.2, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+    ],
+    copperTraces: [
+      { x1: -14.0, y1: -4.2, x2: -14.0, y2: 4.2, widthMm: 1.0 },
+      { x1: -14.0, y1: 4.2, x2: -8.0, y2: 4.2, widthMm: 1.0 },
+      { x1: -8.0, y1: 4.2, x2: -8.0, y2: -2.0, widthMm: 1.0 },
+      { x1: -8.0, y1: -2.0, x2: -2.0, y2: -2.0, widthMm: 1.0 },
+      { x1: -2.0, y1: -2.0, x2: -2.0, y2: 4.2, widthMm: 1.0 },
+      { x1: -2.0, y1: 4.2, x2: 4.0, y2: 4.2, widthMm: 1.0 },
+      { x1: 4.0, y1: 4.2, x2: 4.0, y2: -2.0, widthMm: 1.0 },
+      { x1: 4.0, y1: -2.0, x2: 10.0, y2: -2.0, widthMm: 1.0 },
+      { x1: 10.0, y1: -2.0, x2: 10.0, y2: 4.2, widthMm: 1.0 },
+      { x1: 10.0, y1: 4.2, x2: 14.5, y2: 4.2, widthMm: 1.0 },
+    ],
+    keepoutZone: { x: 0, y: 0.5, widthMm: 32.0, heightMm: 9.5, reason: 'PCB 915 MHz meander antenna clearance — no ground pour' },
+  },
+  'PCB-MEANDER-433': {
+    packageId: 'PCB-MEANDER-433',
+    name: 'On-PCB 433 MHz Meander Monopole Antenna (ISM, 42×12mm)',
+    widthMm: 42.0,
+    heightMm: 12.5,
+    pads: [
+      { pinNumber: '1', x: -19.0, y: -5.2, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+      { pinNumber: '2', x: -16.0, y: -5.2, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+    ],
+    copperTraces: [
+      { x1: -19.0, y1: -5.2, x2: -19.0, y2: 5.2, widthMm: 1.0 },
+      { x1: -19.0, y1: 5.2, x2: -12.0, y2: 5.2, widthMm: 1.0 },
+      { x1: -12.0, y1: 5.2, x2: -12.0, y2: -3.0, widthMm: 1.0 },
+      { x1: -12.0, y1: -3.0, x2: -5.0, y2: -3.0, widthMm: 1.0 },
+      { x1: -5.0, y1: -3.0, x2: -5.0, y2: 5.2, widthMm: 1.0 },
+      { x1: -5.0, y1: 5.2, x2: 2.0, y2: 5.2, widthMm: 1.0 },
+      { x1: 2.0, y1: 5.2, x2: 2.0, y2: -3.0, widthMm: 1.0 },
+      { x1: 2.0, y1: -3.0, x2: 9.0, y2: -3.0, widthMm: 1.0 },
+      { x1: 9.0, y1: -3.0, x2: 9.0, y2: 5.2, widthMm: 1.0 },
+      { x1: 9.0, y1: 5.2, x2: 19.0, y2: 5.2, widthMm: 1.0 },
+    ],
+    keepoutZone: { x: 0, y: 0.5, widthMm: 42.0, heightMm: 11.5, reason: 'PCB 433 MHz meander antenna clearance — no ground pour' },
+  },
+  'PCB-LOOP-NFC': {
+    packageId: 'PCB-LOOP-NFC',
+    name: 'On-PCB 13.56 MHz Planar Spiral Loop Antenna (NFC/HF, 28×28mm)',
+    widthMm: 28.0,
+    heightMm: 28.0,
+    pads: [
+      { pinNumber: '1', x: -2.0, y: -12.5, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+      { pinNumber: '2', x: 2.0, y: -12.5, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+    ],
+    copperTraces: [
+      // Continuous 2-turn planar spiral from Pin 1 (-2, -12.5) to Pin 2 (2, -12.5)
+      { x1: -2.0, y1: -12.5, x2: -12.5, y2: -12.5, widthMm: 0.8 },
+      { x1: -12.5, y1: -12.5, x2: -12.5, y2: 12.5, widthMm: 0.8 },
+      { x1: -12.5, y1: 12.5, x2: 12.5, y2: 12.5, widthMm: 0.8 },
+      { x1: 12.5, y1: 12.5, x2: 12.5, y2: -10.5, widthMm: 0.8 },
+      { x1: 12.5, y1: -10.5, x2: -10.5, y2: -10.5, widthMm: 0.8 },
+      { x1: -10.5, y1: -10.5, x2: -10.5, y2: 10.5, widthMm: 0.8 },
+      { x1: -10.5, y1: 10.5, x2: 10.5, y2: 10.5, widthMm: 0.8 },
+      { x1: 10.5, y1: 10.5, x2: 10.5, y2: -12.5, widthMm: 0.8 },
+      { x1: 10.5, y1: -12.5, x2: 2.0, y2: -12.5, widthMm: 0.8 },
+    ],
+    keepoutZone: { x: 0, y: 0, widthMm: 28.0, heightMm: 28.0, reason: 'PCB 13.56 MHz loop antenna clearance — no ground pour inside loop' },
+  },
+  'PCB-PATCH-2G4': {
+    packageId: 'PCB-PATCH-2G4',
+    name: 'On-PCB 2.4 GHz Microstrip Patch Antenna (38×29mm)',
+    widthMm: 38.0,
+    heightMm: 34.0,
+    pads: [
+      { pinNumber: '1', x: 0, y: -15.5, padWidth: 1.8, padHeight: 2.0, shape: 'rect', drillDiameter: 0 },
+      { pinNumber: '2', x: -3.5, y: -15.5, padWidth: 1.8, padHeight: 2.0, shape: 'rect', drillDiameter: 0 },
+    ],
+    copperTraces: [
+      // Inset 50 Ω microstrip feed line
+      { x1: 0, y1: -15.5, x2: 0, y2: -8.0, widthMm: 1.8 },
+      // Radiating patch outline/fill bars (38 × 28.5 mm on FR-4)
+      { x1: -18.5, y1: -12.0, x2: 18.5, y2: -12.0, widthMm: 2.0 },
+      { x1: -18.5, y1: 16.0, x2: 18.5, y2: 16.0, widthMm: 2.0 },
+      { x1: -18.5, y1: -12.0, x2: -18.5, y2: 16.0, widthMm: 2.0 },
+      { x1: 18.5, y1: -12.0, x2: 18.5, y2: 16.0, widthMm: 2.0 },
+    ],
+    keepoutZone: { x: 0, y: 2.0, widthMm: 38.0, heightMm: 29.0, reason: 'PCB 2.4 GHz patch antenna radiating area' },
+  },
 };
 
 /** The Pololu-style carrier the A4988, DRV8825 and TMC2209 come on: 2×8 pins, rows 0.5" apart. */
@@ -316,6 +503,16 @@ const DEFAULT_PACKAGE_BY_TYPE: Record<string, string> = {
   // carrier on two 0.5"-apart rows of eight.
   hbridge: 'HEADER-1x06',
   stepdriver: STEP_DRIVER_CARRIER,
+  // RF & Radio components
+  rf_source: 'SMA-EDGE',
+  antenna_tx: 'SMA-EDGE',
+  crystal: 'HC-49S',
+  varcap: 'TRIMMER-CAP',
+  varactor: 'SOD-323',
+  njf: 'TO-92',
+  pjf: 'TO-92',
+  tline: 'HEADER-1x04',
+  rf_mixer: 'SOIC-8',
 };
 
 // ---------------------------------------------------------------------------
@@ -421,6 +618,17 @@ const PACKAGE_CATALOG: { group: string; id: string; label: string }[] = [
   { group: 'Surface Mount — Quad (fine pitch)', id: 'TQFP-100', label: 'TQFP-100 (0.5mm pitch, 14mm body)' },
   { group: 'Surface Mount — Quad (fine pitch)', id: 'LQFP-48', label: 'LQFP-48 (0.5mm pitch)' },
   { group: 'Surface Mount — Quad (fine pitch)', id: 'LQFP-64', label: 'LQFP-64 (0.5mm pitch)' },
+  // RF & On-PCB Antennas
+  { group: 'RF & Radio', id: 'HC-49S', label: 'HC-49/S Crystal (4.88mm pitch)' },
+  { group: 'RF & Radio', id: 'TRIMMER-CAP', label: 'Trimmer / Variable Capacitor (5mm)' },
+  { group: 'RF & Radio', id: 'TOROID-RF', label: 'Toroidal / Radial RF Inductor (5.08mm)' },
+  { group: 'RF & Radio', id: 'IF-CAN-5P', label: 'Shielded IF Transformer Can (5-pin)' },
+  { group: 'RF & Radio', id: 'SMA-EDGE', label: 'SMA Edge-Launch Coax Connector (50 Ω)' },
+  { group: 'On-PCB Antennas', id: 'PCB-IFA-2G4', label: 'On-PCB 2.4 GHz Inverted-F Antenna (25×7mm)' },
+  { group: 'On-PCB Antennas', id: 'PCB-MEANDER-915', label: 'On-PCB 915 MHz Meander Antenna (32×10mm)' },
+  { group: 'On-PCB Antennas', id: 'PCB-MEANDER-433', label: 'On-PCB 433 MHz Meander Antenna (42×12mm)' },
+  { group: 'On-PCB Antennas', id: 'PCB-LOOP-NFC', label: 'On-PCB 13.56 MHz Spiral Loop Antenna (28×28mm)' },
+  { group: 'On-PCB Antennas', id: 'PCB-PATCH-2G4', label: 'On-PCB 2.4 GHz Microstrip Patch (38×29mm)' },
 ];
 
 /** Two-lead SMD chip sizes, shared by every discrete passive. */
@@ -445,7 +653,7 @@ const LOGIC_BODIES = [
  */
 const PACKAGES_BY_TYPE: Record<string, string[]> = {
   resistor: ['AXIAL-0.3', ...CHIP_PASSIVES, '2512', ...TWO_PIN_CONNECTORS],
-  inductor: ['AXIAL-0.3', 'RADIAL-5MM', ...CHIP_PASSIVES, ...TWO_PIN_CONNECTORS],
+  inductor: ['AXIAL-0.3', 'TOROID-RF', 'RADIAL-5MM', ...CHIP_PASSIVES, ...TWO_PIN_CONNECTORS],
   capacitor: ['RADIAL-5MM', 'LED-5MM', 'AXIAL-0.3', ...CHIP_PASSIVES, ...TWO_PIN_CONNECTORS],
   led: ['LED-5MM', 'RADIAL-5MM', '0603', '0805', '1206', ...TWO_PIN_CONNECTORS],
   ldr: ['RADIAL-5MM', 'LED-5MM', ...TWO_PIN_CONNECTORS],
@@ -459,7 +667,7 @@ const PACKAGES_BY_TYPE: Record<string, string[]> = {
 
   switch: ['TACT-4PIN', 'HEADER-1x02', 'HEADER-1x03', 'TERMINAL-2P'],
   potentiometer: ['POT-3PIN', 'HEADER-1x03', 'TERMINAL-3P'],
-  transformer: ['TRANSFORMER-4P', 'HEADER-2x02', 'HEADER-1x04', 'TERMINAL-2P'],
+  transformer: ['TRANSFORMER-4P', 'IF-CAN-5P', 'HEADER-2x02', 'HEADER-1x04', 'TERMINAL-2P'],
 
   // Op-amps come single (8-pin) and quad (14-pin); the 555 is 8-pin only.
   opamp: ['DIP-8', 'SOIC-8', 'TSSOP-8', 'MSOP-8', 'DFN-8', 'DIP-14', 'SOIC-14', 'TSSOP-14'],
@@ -490,6 +698,16 @@ const PACKAGES_BY_TYPE: Record<string, string[]> = {
   meshsignal: ['HEADER-1x02', 'TERMINAL-2P'],
   hbridge: ['HEADER-1x06', 'HEADER-2x03'],
   stepdriver: [STEP_DRIVER_CARRIER, 'HEADER-2x08'],
+  // RF & Radio parts + On-PCB antennas
+  rf_source: ['SMA-EDGE', 'PCB-IFA-2G4', 'PCB-MEANDER-915', 'PCB-MEANDER-433', 'PCB-LOOP-NFC', 'PCB-PATCH-2G4', 'HEADER-1x02', 'TERMINAL-2P'],
+  antenna_tx: ['SMA-EDGE', 'PCB-IFA-2G4', 'PCB-MEANDER-915', 'PCB-MEANDER-433', 'PCB-LOOP-NFC', 'PCB-PATCH-2G4', 'HEADER-1x02', 'TERMINAL-2P'],
+  crystal: ['HC-49S', 'HEADER-1x02', '0805'],
+  varcap: ['TRIMMER-CAP', 'RADIAL-5MM', 'HEADER-1x02'],
+  varactor: ['SOD-323', 'SOD-123', 'TO-92', 'AXIAL-0.3'],
+  njf: ['TO-92', 'SOT-23'],
+  pjf: ['TO-92', 'SOT-23'],
+  tline: ['HEADER-1x04', 'HEADER-2x02'],
+  rf_mixer: ['SOIC-8', 'DIP-8'],
 };
 
 /**
@@ -1918,6 +2136,213 @@ function buildSpecialPackage(packageId: string): ComponentFootprint | null {
 const optNum = (v: unknown): number | undefined => (v === undefined ? undefined : Number(v));
 const num = (v: unknown): number => Number(v);
 
+/**
+ * Synthesizes an on-PCB copper trace antenna footprint for an arbitrary target
+ * frequency `freqHz` on FR-4 (default εr = 4.4, substrate thickness h = 1.6 mm).
+ *
+ * Supported topologies:
+ * - `'ifa'`: Inverted-F Antenna (~λg/4 radiating arm, 50 Ω tap offset, GND shorting stub)
+ * - `'meander'`: Compact meandered quarter-wave monopole
+ * - `'patch'`: Hammerstad/Balanis half-wave microstrip patch with inset feed
+ * - `'loop'`: Multi-turn planar spiral loop antenna
+ */
+export function generateOnPcbAntennaFootprint(
+  topology: 'ifa' | 'meander' | 'patch' | 'loop',
+  freqHz: number,
+  er = 4.4,
+  thicknessMm = 1.6,
+): ComponentFootprint {
+  const cMmPerS = 2.99792458e11; // speed of light in mm/s
+  const f = Math.max(1, Math.min(24e9, Number.isFinite(freqHz) && freqHz > 0 ? freqHz : 2.44e9));
+  const epsR = Math.max(1.0, Math.min(20, Number.isFinite(er) ? er : 4.4));
+  const h = Math.max(0.2, Math.min(6.0, Number.isFinite(thicknessMm) ? thicknessMm : 1.6));
+  const epsEff = (epsR + 1) / 2 + (epsR - 1) / 4; // ~3.35 for FR-4 microstrip/edge trace
+  const lambdaG = cMmPerS / (f * Math.sqrt(epsEff));
+  const freqLabel = f >= 1e9
+    ? `${Number((f / 1e9).toPrecision(3))}GHz`
+    : f >= 1e6
+      ? `${Number((f / 1e6).toPrecision(3))}MHz`
+      : f >= 1e3
+        ? `${Number((f / 1e3).toPrecision(3))}kHz`
+        : `${Number(f.toPrecision(3))}Hz`;
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+
+  if (topology === 'patch') {
+    // Hammerstad / Balanis microstrip patch synthesis
+    const W = (cMmPerS / (2 * f)) * Math.sqrt(2 / (epsR + 1));
+    const eEffPatch = (epsR + 1) / 2 + ((epsR - 1) / 2) / Math.sqrt(1 + (12 * h) / W);
+    const dL = 0.412 * h * (((eEffPatch + 0.3) * (W / h + 0.264)) / ((eEffPatch - 0.258) * (W / h + 0.8)));
+    const L = Math.max(4, cMmPerS / (2 * f * Math.sqrt(eEffPatch)) - 2 * dL);
+    const patchW = r2(Math.max(4, Math.min(180, W)));
+    const patchL = r2(Math.max(4, Math.min(180, L)));
+    const feedLen = r2(Math.max(2.5, Math.min(8, patchL * 0.15)));
+    const totalH = r2(patchL + feedLen + 2);
+    const yBot = r2(-totalH / 2 + 1);
+    const yPatchBot = r2(yBot + feedLen);
+    const yPatchTop = r2(yPatchBot + patchL);
+    const traceW = r2(Math.max(0.8, Math.min(2.5, patchW * 0.05)));
+
+    return withContainedCourtyard({
+      packageId: `PCB-PATCH-${freqLabel}`,
+      name: `On-PCB Microstrip Patch ${freqLabel} (${patchW}×${patchL}mm)`,
+      widthMm: r2(patchW + 2),
+      heightMm: totalH,
+      pads: [
+        { pinNumber: '1', x: 0, y: yBot, padWidth: 1.8, padHeight: 2.0, shape: 'rect', drillDiameter: 0 },
+        { pinNumber: '2', x: r2(-Math.max(2.6, Math.min(4, patchW * 0.25))), y: yBot, padWidth: 1.8, padHeight: 2.0, shape: 'rect', drillDiameter: 0 },
+      ],
+      copperTraces: [
+        { x1: 0, y1: yBot, x2: 0, y2: r2(yPatchBot + patchL * 0.2), widthMm: traceW },
+        { x1: r2(-patchW / 2), y1: yPatchBot, x2: r2(patchW / 2), y2: yPatchBot, widthMm: traceW },
+        { x1: r2(-patchW / 2), y1: yPatchTop, x2: r2(patchW / 2), y2: yPatchTop, widthMm: traceW },
+        { x1: r2(-patchW / 2), y1: yPatchBot, x2: r2(-patchW / 2), y2: yPatchTop, widthMm: traceW },
+        { x1: r2(patchW / 2), y1: yPatchBot, x2: r2(patchW / 2), y2: yPatchTop, widthMm: traceW },
+      ],
+      keepoutZone: {
+        x: 0,
+        y: r2((yPatchBot + yPatchTop) / 2),
+        widthMm: patchW,
+        heightMm: patchL,
+        reason: `PCB Patch ${freqLabel} radiating area`,
+      },
+    });
+  }
+
+  if (topology === 'ifa') {
+    // Quarter-wave Inverted-F antenna: arm length ≈ 0.24 * λg, height ≈ 0.06 * λg, tap ≈ 0.05 * λg
+    const armLen = r2(Math.max(6, Math.min(160, 0.24 * lambdaG)));
+    const armH = r2(Math.max(3.5, Math.min(25, 0.06 * lambdaG)));
+    const tapOffset = r2(Math.max(2.2, Math.min(armLen * 0.35, 0.05 * lambdaG)));
+    const tipDrop = r2(Math.max(1.5, armH * 0.45));
+    const traceW = r2(Math.max(0.6, Math.min(1.8, armH * 0.16)));
+    const xLeft = r2(-armLen / 2);
+    const xRight = r2(armLen / 2);
+    const yBot = r2(-armH / 2);
+    const yTop = r2(armH / 2);
+
+    return withContainedCourtyard({
+      packageId: `PCB-IFA-${freqLabel}`,
+      name: `On-PCB Inverted-F Antenna ${freqLabel} (${armLen}×${armH}mm)`,
+      widthMm: r2(armLen + 2),
+      heightMm: r2(armH + 2),
+      pads: [
+        { pinNumber: '1', x: r2(xLeft + tapOffset), y: yBot, padWidth: 1.2, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+        { pinNumber: '2', x: xLeft, y: yBot, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+      ],
+      copperTraces: [
+        { x1: xLeft, y1: yBot, x2: xLeft, y2: yTop, widthMm: traceW },
+        { x1: r2(xLeft + tapOffset), y1: yBot, x2: r2(xLeft + tapOffset), y2: yTop, widthMm: traceW },
+        { x1: xLeft, y1: yTop, x2: xRight, y2: yTop, widthMm: traceW },
+        { x1: xRight, y1: yTop, x2: xRight, y2: r2(yTop - tipDrop), widthMm: traceW },
+      ],
+      keepoutZone: {
+        x: 0,
+        y: 0,
+        widthMm: r2(armLen + 2),
+        heightMm: r2(armH + 1.5),
+        reason: `PCB IFA ${freqLabel} antenna clearance — no ground pour`,
+      },
+    });
+  }
+
+  if (topology === 'meander') {
+    // Compact meandered quarter-wave monopole: total trace length ≈ 0.23 * λg
+    const totalLen = Math.max(10, Math.min(350, 0.23 * lambdaG));
+    const meanderH = r2(Math.max(5, Math.min(20, Math.sqrt(totalLen * 1.4))));
+    const pitch = r2(Math.max(2.5, Math.min(8, meanderH * 0.45)));
+    const legs = Math.max(2, Math.min(14, Math.round(totalLen / (meanderH + pitch))));
+    const spanW = r2(Math.max(8, legs * pitch));
+    const xStart = r2(-spanW / 2);
+    const yBot = r2(-meanderH / 2);
+    const yTop = r2(meanderH / 2);
+    const traceW = r2(Math.max(0.6, Math.min(1.4, pitch * 0.25)));
+
+    const traces: AntennaCopperTrace[] = [];
+    let cx = xStart;
+    let cy = yBot;
+    for (let i = 0; i < legs; i++) {
+      const nextY = i % 2 === 0 ? yTop : r2(yBot + 2);
+      traces.push({ x1: cx, y1: cy, x2: cx, y2: nextY, widthMm: traceW });
+      cy = nextY;
+      if (i < legs - 1) {
+        const nextX = r2(cx + pitch);
+        traces.push({ x1: cx, y1: cy, x2: nextX, y2: cy, widthMm: traceW });
+        cx = nextX;
+      }
+    }
+
+    return withContainedCourtyard({
+      packageId: `PCB-MEANDER-${freqLabel}`,
+      name: `On-PCB Meander Monopole ${freqLabel} (${spanW}×${meanderH}mm)`,
+      widthMm: r2(spanW + 3),
+      heightMm: r2(meanderH + 2.5),
+      pads: [
+        { pinNumber: '1', x: xStart, y: yBot, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+        { pinNumber: '2', x: r2(xStart + Math.max(2.2, Math.min(3.5, pitch * 0.6))), y: yBot, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+      ],
+      copperTraces: traces,
+      keepoutZone: {
+        x: 0,
+        y: 0,
+        widthMm: r2(spanW + 3),
+        heightMm: r2(meanderH + 2),
+        reason: `PCB Meander ${freqLabel} antenna clearance — no ground pour`,
+      },
+    });
+  }
+
+  // Planar spiral loop / coil antenna: scales outer size & turn count with frequency
+  // Works from ELF/LF (e.g. 125 kHz RFID, 200 kHz AM) up through HF/VHF/UHF.
+  const outerSize = r2(Math.max(10, Math.min(60, 28 * Math.pow(13.56e6 / f, 0.22))));
+  const traceW = r2(Math.max(0.4, Math.min(1.0, outerSize * 0.02)));
+  const step = r2(traceW * 2.2);
+  const half = r2(outerSize / 2);
+  const maxFittingTurns = Math.max(1, Math.floor((half - 3) / step));
+  const desiredTurns = f < 500e3 ? 10 : f < 5e6 ? 6 : f < 50e6 ? 3 : f < 300e6 ? 2 : 1;
+  const turns = Math.min(desiredTurns, maxFittingTurns);
+  const traces: AntennaCopperTrace[] = [];
+
+  // Continuous multi-turn planar spiral from Pin 1 (-2, -half) to Pin 2 (2, -half)
+  let cx = -2.0;
+  let cy = -half;
+  for (let t = 0; t < turns; t++) {
+    const r = r2(half - t * step);
+    const rNext = r2(half - (t + 1) * step);
+    if (r <= 2) break;
+    // Left -> Top -> Right -> Bottom-right (step inward for next turn or finish at Pin 2)
+    traces.push({ x1: cx, y1: cy, x2: -r, y2: cy, widthMm: traceW });
+    traces.push({ x1: -r, y1: cy, x2: -r, y2: r, widthMm: traceW });
+    traces.push({ x1: -r, y1: r, x2: r, y2: r, widthMm: traceW });
+    if (t < turns - 1 && rNext > 2) {
+      traces.push({ x1: r, y1: r, x2: r, y2: -rNext, widthMm: traceW });
+      cx = r;
+      cy = -rNext;
+    } else {
+      traces.push({ x1: r, y1: r, x2: r, y2: -half, widthMm: traceW });
+      traces.push({ x1: r, y1: -half, x2: 2.0, y2: -half, widthMm: traceW });
+    }
+  }
+
+  return withContainedCourtyard({
+    packageId: `PCB-LOOP-${freqLabel}`,
+    name: `On-PCB Spiral Loop ${freqLabel} (${outerSize}×${outerSize}mm, ${turns}T)`,
+    widthMm: r2(outerSize + 2),
+    heightMm: r2(outerSize + 2),
+    pads: [
+      { pinNumber: '1', x: -2.0, y: -half, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+      { pinNumber: '2', x: 2.0, y: -half, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+    ],
+    copperTraces: traces,
+    keepoutZone: {
+      x: 0,
+      y: 0,
+      widthMm: outerSize,
+      heightMm: outerSize,
+      reason: `PCB Loop ${freqLabel} antenna clearance — no ground pour inside loop`,
+    },
+  });
+}
+
 export function resolveFootprint(
   packageId?: string,
   componentType?: string,
@@ -1981,6 +2406,47 @@ export function resolveFootprint(
   const explicitPackageId = packageId && packageId !== 'DEFAULT' ? packageId : undefined;
   if (explicitPackageId && STANDARD_FOOTPRINTS[explicitPackageId]) {
     return STANDARD_FOOTPRINTS[explicitPackageId];
+  }
+
+  // On-PCB antenna preset or arbitrary-frequency parametric antenna
+  if ((type === 'rf_source' || type === 'antenna_tx') && typeof customData?.antennaType === 'string') {
+    const antType = customData.antennaType;
+    const customFreq = Number(customData.antennaFreqHz ?? customData.carrierFreqHz ?? customData.refFreqHz ?? 0);
+    const er = Number(customData.substrateEr ?? 4.4);
+    const thicknessMm = Number(customData.substrateThicknessMm ?? 1.6);
+
+    const parametricTopology: Record<string, 'ifa' | 'meander' | 'patch' | 'loop'> = {
+      pcb_ifa: 'ifa',
+      pcb_meander: 'meander',
+      pcb_patch: 'patch',
+      pcb_loop: 'loop',
+    };
+    if (parametricTopology[antType]) {
+      return generateOnPcbAntennaFootprint(parametricTopology[antType], customFreq > 0 ? customFreq : 2.44e9, er, thicknessMm);
+    }
+
+    // Fixed preset with explicit antennaFreqHz override synthesizes custom geometry at that frequency
+    const presetTopology: Record<string, 'ifa' | 'meander' | 'patch' | 'loop'> = {
+      pcb_ifa_2g4: 'ifa',
+      pcb_meander_915: 'meander',
+      pcb_meander_433: 'meander',
+      pcb_loop_nfc: 'loop',
+      pcb_patch_2g4: 'patch',
+    };
+    if (presetTopology[antType] && Number(customData.antennaFreqHz) > 0) {
+      return generateOnPcbAntennaFootprint(presetTopology[antType], Number(customData.antennaFreqHz), er, thicknessMm);
+    }
+
+    const antMap: Record<string, string> = {
+      coax_50: 'SMA-EDGE',
+      pcb_ifa_2g4: 'PCB-IFA-2G4',
+      pcb_meander_915: 'PCB-MEANDER-915',
+      pcb_meander_433: 'PCB-MEANDER-433',
+      pcb_loop_nfc: 'PCB-LOOP-NFC',
+      pcb_patch_2g4: 'PCB-PATCH-2G4',
+    };
+    const mapped = antMap[antType];
+    if (mapped && STANDARD_FOOTPRINTS[mapped]) return STANDARD_FOOTPRINTS[mapped];
   }
 
   if (explicitPackageId) {

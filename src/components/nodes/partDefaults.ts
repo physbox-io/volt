@@ -129,3 +129,55 @@ export function powerRailDefaultData(label?: string): PowerRailNodeData {
     voltage: POWER_RAIL_PRESETS.find(p => p.rail === rail)?.voltage ?? 5,
   };
 }
+
+
+export function rfSourceDefaultData() {
+  return {
+    label: 'RF Antenna',
+    mode: 'am',
+    carrierFreqHz: 200e3,
+    signalLevelDbm: -20,
+    noiseFloorDbmHz: -140,
+    sourceImpedanceOhm: 50,
+    modFreqHz: 1000,
+    modDepth: 0.7,
+    antennaType: 'coax_50',
+  };
+}
+
+export function antennaTxDefaultData() {
+  return {
+    label: 'TX Antenna',
+    resistance: 50,
+    reactance: 0,
+    antennaType: 'coax_50',
+  };
+}
+
+export function varactorDefaultData() {
+  return { label: 'BB105', model: 'bb105' };
+}
+
+export function varcapDefaultData() {
+  return { label: 'VarCap', minCapacitance: '10p', maxCapacitance: '365p', position: 0.5 };
+}
+
+export function crystalDefaultData() {
+  return { label: '10.7MHz', preset: '10.7mhz', frequency: 10.7e6, q: 20000, rm: 30 };
+}
+
+export function tlineDefaultData() {
+  return { label: '50Ω λ/4', z0: 50, electricalLengthDeg: 90, refFreqHz: 100e6 };
+}
+
+export function njfDefaultData() {
+  return { label: 'J310', model: 'j310' };
+}
+
+export function pjfDefaultData() {
+  return { label: '2N5460', model: '2n5460' };
+}
+
+export function rfMixerDefaultData() {
+  return { label: 'RF Mixer', conversionLossDb: 6, portImpedanceOhm: 50 };
+}

@@ -18,7 +18,13 @@ export type SweepParamKind =
   | 'amplitude'
   | 'dutyCycle'
   | 'zenerVoltage'
-  | 'lightLevel';
+  | 'lightLevel'
+  | 'signalLevelDbm'
+  | 'noiseFloorDbmHz'
+  | 'carrierFreqHz'
+  | 'l_pri'
+  | 'l_sec'
+  | 'k';
 
 export type SweepScale = 'log' | 'linear';
 
@@ -185,6 +191,24 @@ export function buildSweepableTargets(
     } else if (type === 'ldr') {
       const ll = Number(d.lightLevel);
       add('lightLevel', 'Light level', '', Number.isFinite(ll) ? ll : 0.5, 'linear', 3);
+    } else if (type === 'rf_source') {
+      const lvl = Number(d.signalLevelDbm);
+      add('signalLevelDbm', 'Signal Level', 'dBm', Number.isFinite(lvl) ? lvl : -20, 'linear', 1);
+      const nf = Number(d.noiseFloorDbmHz);
+      add('noiseFloorDbmHz', 'Noise Floor', 'dBm/Hz', Number.isFinite(nf) ? nf : -174, 'linear', 2);
+      const fc = Number(d.carrierFreqHz);
+      add('carrierFreqHz', 'Carrier Freq', 'Hz', Number.isFinite(fc) && fc > 0 ? fc : 200e3, 'log', 2);
+    } else if (type === 'varcap') {
+      const rawPos = Number(d.position);
+      const pos = Number.isFinite(rawPos) ? (rawPos <= 1 ? rawPos * 100 : rawPos) : 50;
+      add('position', 'Tuning', '%', pos, 'linear', 1);
+    } else if (type === 'transformer') {
+      const lp = parseEngValue(String(d.l_pri || d.l_pri_label || '10m')) ?? 10e-3;
+      const ls = parseEngValue(String(d.l_sec || d.l_sec_label || '10m')) ?? 10e-3;
+      const k = Number(d.k);
+      add('l_pri', 'Primary L', 'H', lp > 0 ? lp : 10e-3, 'log', 2);
+      add('l_sec', 'Secondary L', 'H', ls > 0 ? ls : 10e-3, 'log', 2);
+      add('k', 'Coupling k', '', Number.isFinite(k) ? k : 0.99, 'linear', 2);
     }
   }
 
@@ -214,6 +238,18 @@ export function defaultSweepConfig(target: SweepableTarget): {
       scale: 'linear',
       listText: vals.map(v => formatSpiceToken(v)).join(', '),
     };
+  }
+  if (target.param === 'signalLevelDbm') {
+    const vals = [-80, -65, -50, -35, -20];
+    return { start: -80, stop: -20, steps: 5, scale: 'linear', listText: vals.join(', ') };
+  }
+  if (target.param === 'noiseFloorDbmHz') {
+    const vals = [-150, -135, -120, -105, -90];
+    return { start: -150, stop: -90, steps: 5, scale: 'linear', listText: vals.join(', ') };
+  }
+  if (target.param === 'k') {
+    const vals = [0.2, 0.4, 0.6, 0.8, 0.99];
+    return { start: 0.2, stop: 0.99, steps: 5, scale: 'linear', listText: vals.join(', ') };
   }
   if (target.param === 'lightLevel') {
     const vals = [0.1, 0.3, 0.5, 0.7, 0.9];
@@ -358,6 +394,26 @@ export function applyParameterValue(
         break;
       case 'lightLevel':
         d.lightLevel = Math.max(0, Math.min(1, value));
+        break;
+      case 'signalLevelDbm':
+        d.signalLevelDbm = value;
+        break;
+      case 'noiseFloorDbmHz':
+        d.noiseFloorDbmHz = value;
+        break;
+      case 'carrierFreqHz':
+        d.carrierFreqHz = Math.max(1, value);
+        break;
+      case 'l_pri':
+        d.l_pri = token;
+        d.l_pri_label = `${token}H`;
+        break;
+      case 'l_sec':
+        d.l_sec = token;
+        d.l_sec_label = `${token}H`;
+        break;
+      case 'k':
+        d.k = Math.max(0.001, Math.min(0.9999, value));
         break;
     }
 

@@ -25,7 +25,7 @@ export interface NodePropertiesProps {
 export interface NodeMeta {
   Properties?: ComponentType<NodePropertiesProps>;
   /** Extra `data` fields to seed on the node when it's dropped onto the canvas, beyond the sidebar's base label/data. */
-  defaultData?: (label?: string) => AnyNodeData;
+  defaultData?: (label?: string) => AnyNodeData | Record<string, unknown>;
 }
 
 import { VoltageProperties } from './VoltageNode';
@@ -73,11 +73,28 @@ import {
   cutoutDefaultData,
   netLabelDefaultData,
   powerRailDefaultData,
+  rfSourceDefaultData,
+  antennaTxDefaultData,
+  varactorDefaultData,
+  varcapDefaultData,
+  crystalDefaultData,
+  tlineDefaultData,
+  njfDefaultData,
+  pjfDefaultData,
+  rfMixerDefaultData,
 } from './partDefaults';
 import { OpAmpProperties } from './OpAmpNode';
 import { NetLabelProperties } from './NetLabelNode';
 import { PowerRailProperties } from './PowerRailNode';
 import { ElectromechProperties } from './ElectromechProperties';
+import { RfSourceProperties } from './RfSourceNode';
+import { AntennaTxProperties } from './AntennaTxNode';
+import { VaractorProperties } from './VaractorNode';
+import { VarcapProperties } from './VarcapNode';
+import { CrystalProperties } from './CrystalNode';
+import { TlineProperties } from './TlineNode';
+import { JfetProperties } from './JfetNode';
+import { RfMixerProperties } from './RfMixerNode';
 
 export const nodeRegistry: Record<string, NodeMeta> = {
   voltage: { Properties: VoltageProperties },
@@ -123,4 +140,14 @@ export const nodeRegistry: Record<string, NodeMeta> = {
   // Named nets: connectivity by name rather than by wire.
   netlabel: { Properties: NetLabelProperties, defaultData: netLabelDefaultData },
   powerrail: { Properties: PowerRailProperties, defaultData: powerRailDefaultData },
+  // RF & Radio
+  rf_source: { Properties: RfSourceProperties, defaultData: rfSourceDefaultData },
+  antenna_tx: { Properties: AntennaTxProperties, defaultData: antennaTxDefaultData },
+  varactor: { Properties: VaractorProperties, defaultData: varactorDefaultData },
+  varcap: { Properties: VarcapProperties, defaultData: varcapDefaultData },
+  crystal: { Properties: CrystalProperties, defaultData: crystalDefaultData },
+  tline: { Properties: TlineProperties, defaultData: tlineDefaultData },
+  njf: { Properties: JfetProperties, defaultData: njfDefaultData },
+  pjf: { Properties: JfetProperties, defaultData: pjfDefaultData },
+  rf_mixer: { Properties: RfMixerProperties, defaultData: rfMixerDefaultData },
 };

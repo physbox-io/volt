@@ -705,6 +705,83 @@ export function Sidebar({
             <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Board Cutout</span>
           </div>
         </div>
+
+        <div className={sectionTitleClass}>RF & Radio</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <div {...partProps('rf_source')}>
+            <div className={iconClass}>
+              <svg width="22" height="18" viewBox="0 0 36 28" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M 18 2 V 14 M 11 4 L 18 11 L 25 4" />
+                <circle cx="18" cy="20" r="6" />
+              </svg>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">RF Source</span>
+          </div>
+          <div {...partProps('antenna_tx')}>
+            <div className={iconClass}>
+              <svg width="22" height="18" viewBox="0 0 36 28" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M 14 26 V 6 M 8 6 L 14 13 L 20 6" />
+                <path d="M 23 8 Q 28 14 23 20" strokeWidth="1.5" />
+              </svg>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">TX Antenna</span>
+          </div>
+          <div {...partProps('varcap')}>
+            <div className={iconClass}>
+              <svg width="22" height="18" viewBox="0 0 36 28" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M 2 14 H 14 M 14 5 V 23 M 22 5 V 23 M 22 14 H 34 M 8 24 L 28 4" />
+              </svg>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Var Cap</span>
+          </div>
+          <div {...partProps('varactor')}>
+            <div className={iconClass}>
+              <svg width="22" height="18" viewBox="0 0 36 28" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M 2 14 H 12 M 12 8 L 20 14 L 12 20 Z M 22 7 V 21 M 26 7 V 21 M 26 14 H 34" />
+              </svg>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Varactor</span>
+          </div>
+          <div {...partProps('crystal')}>
+            <div className={iconClass}>
+              <svg width="22" height="18" viewBox="0 0 36 28" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M 2 14 H 10 M 10 6 V 22 M 26 6 V 22 M 26 14 H 34" />
+                <rect x="14" y="5" width="8" height="18" rx="1" />
+              </svg>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Crystal</span>
+          </div>
+          <div {...partProps('tline')}>
+            <div className={iconClass}>
+              <svg width="22" height="18" viewBox="0 0 36 28" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="8" y="6" width="20" height="16" rx="3" />
+                <path d="M 2 10 H 8 M 28 10 H 34 M 2 18 H 8 M 28 18 H 34" />
+              </svg>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">T-Line</span>
+          </div>
+          <div {...partProps('njf')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">NJF</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">N-JFET</span>
+          </div>
+          <div {...partProps('pjf')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">PJF</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">P-JFET</span>
+          </div>
+          <div {...partProps('rf_mixer')}>
+            <div className={iconClass}>
+              <svg width="20" height="20" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="14" cy="14" r="10" />
+                <path d="M 8 8 L 20 20 M 20 8 L 8 20" />
+              </svg>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">RF Mixer</span>
+          </div>
+        </div>
       </aside>
     </div>
   );

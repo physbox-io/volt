@@ -27,9 +27,12 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
     case 'inductor':
       return isHorizontal ? { width: 40, height: 32 } : { width: 32, height: 40 };
     case 'capacitor':
+    case 'varcap':
+    case 'crystal':
       return isHorizontal ? { width: 36, height: 32 } : { width: 32, height: 36 };
     case 'diode':
     case 'zener':
+    case 'varactor':
       return isHorizontal ? { width: 36, height: 32 } : { width: 32, height: 36 };
     case 'led':
       return { width: 32, height: 32 };
@@ -55,9 +58,16 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
       return { width: 32, height: 32 };
     case 'nmos':
     case 'pmos':
+    case 'njf':
+    case 'pjf':
       return { width: 48, height: 48 };
     case 'transformer':
+    case 'tline':
+    case 'rf_mixer':
       return { width: 48, height: 48 };
+    case 'rf_source':
+    case 'antenna_tx':
+      return { width: 64, height: 48 };
     case 'acvoltage':
     case 'currentsource':
       return { width: 40, height: 40 };

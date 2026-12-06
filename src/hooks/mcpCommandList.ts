@@ -19,6 +19,7 @@ export const SWITCH_COMMANDS: readonly string[] = [
   'RESET',
   'GET_WAVEFORMS',
   'GET_HISTORY',
+  'GET_SPECTRUM',
   'TOGGLE_PROBE',
   'SET_NODES',
   'UPDATE_COMPONENT',

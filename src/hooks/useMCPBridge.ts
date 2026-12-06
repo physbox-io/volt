@@ -20,7 +20,8 @@ import { createVoltMachineHandlers, formatMachineError, setCurrentCircuit } from
 import { generateSpiceNetlist } from '../utils/spice';
 import { runErc } from '../utils/erc';
 import { assignDesignators, getNodeDefaultName } from '../utils/nodeNaming';
-import { buildBodeTrace, cornerFrequencyHz } from '../utils/analysisResults';
+import { buildBodeTrace, bandpassMetrics, cornerFrequencyHz } from '../utils/analysisResults';
+import { computeSpectrum, demodulateIQConstellation } from '../utils/fft';
 import {
   buildTransientTrace,
   defaultSweepConfig,
@@ -112,6 +113,16 @@ type BridgeCommand = {
   steps?: number;
   scale?: SweepScale;
   valuesList?: string | number[];
+  /** RF transient / waveform / spectrum options. */
+  maxTimestep?: number;
+  uic?: boolean;
+  tStart?: number;
+  tEnd?: number;
+  envelope?: boolean;
+  z0?: number;
+  carrierFreqHz?: number;
+  symbolRateHz?: number;
+  constellation?: 'BPSK' | 'QPSK' | '16QAM';
 };
 
 interface BridgeProps {
@@ -126,7 +137,7 @@ interface BridgeProps {
     nodesOverride?: Node[],
     customICs?: Record<string, number>,
     edgesOverride?: Edge[],
-    simOptions?: { simLength?: number; simResolution?: 'normal' | 'high' }
+    simOptions?: { simLength?: number; simResolution?: 'normal' | 'high'; maxTimestep?: number; uic?: boolean }
   ) => Promise<unknown>;
   stopSimulation: () => void;
   resetSimulation: () => void;
@@ -526,8 +537,26 @@ export function useMCPBridge(props: BridgeProps) {
           if (msg.analysis === 'step' || msg.analysis === 'sweep') {
             return await handle('RUN_PARAMETER_SWEEP', msg);
           }
-          const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined)
-            ? { simLength: msg.simLength, simResolution: msg.simResolution }
+          if (msg.analysis === 'fft' || msg.analysis === 'spectrum') {
+            const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined || msg.maxTimestep !== undefined || msg.uic !== undefined)
+              ? { simLength: msg.simLength, simResolution: msg.simResolution, maxTimestep: msg.maxTimestep, uic: msg.uic }
+              : undefined;
+            const simRes = await runSimulation(p.current.nodes, {}, p.current.edges, simOpts);
+            if (simRes && typeof simRes === 'object') {
+              const r = simRes as { nodes?: Node[]; edges?: Edge[]; advisories?: Advisory[] };
+              if (Array.isArray(r.nodes) && Array.isArray(r.edges)) {
+                p.current = {
+                  ...p.current,
+                  nodes: r.nodes,
+                  edges: r.edges,
+                  ...(Array.isArray(r.advisories) ? { advisories: r.advisories } : {}),
+                };
+              }
+            }
+            return await handle('GET_SPECTRUM', msg);
+          }
+          const simOpts = (msg.simLength !== undefined || msg.simResolution !== undefined || msg.maxTimestep !== undefined || msg.uic !== undefined)
+            ? { simLength: msg.simLength, simResolution: msg.simResolution, maxTimestep: msg.maxTimestep, uic: msg.uic }
             : undefined;
           const simRes = await runSimulation(p.current.nodes, {}, p.current.edges, simOpts);
           if (simRes && typeof simRes === 'object') {
@@ -595,6 +624,7 @@ export function useMCPBridge(props: BridgeProps) {
                 probePoints: probes,
               };
             }
+            const bp = bandpassMetrics(trace);
             return {
               ok: true,
               sourceNodeId,
@@ -606,6 +636,14 @@ export function useMCPBridge(props: BridgeProps) {
               magDb: trace.magDb,
               phaseDeg: trace.phaseDeg,
               cornerHz: cornerFrequencyHz(trace),
+              ...(bp ? {
+                peakFreqHz: bp.peakFreqHz,
+                peakMagDb: bp.peakMagDb,
+                lower3dBHz: bp.lower3dBHz,
+                upper3dBHz: bp.upper3dBHz,
+                bandwidthHz: bp.bandwidthHz,
+                qFactor: bp.qFactor,
+              } : {}),
               sources,
               probePoints: probes,
             };
@@ -760,6 +798,55 @@ export function useMCPBridge(props: BridgeProps) {
             2,
             Math.min(5000, Math.round(Number(msg.maxPoints) || 500)),
           );
+          const tStartFilter = typeof msg.tStart === 'number' && Number.isFinite(msg.tStart) ? msg.tStart : -Infinity;
+          const tEndFilter = typeof msg.tEnd === 'number' && Number.isFinite(msg.tEnd) ? msg.tEnd : Infinity;
+          const hasTimeWindow = Number.isFinite(tStartFilter) || Number.isFinite(tEndFilter);
+          const useEnvelope = Boolean(msg.envelope);
+
+          const filterPwlWindow = (arr: unknown[] | undefined): unknown[] | undefined => {
+            if (!Array.isArray(arr) || !hasTimeWindow) return arr;
+            return arr.filter((pt) => {
+              if (pt && typeof pt === 'object' && 't' in pt) {
+                const t = Number((pt as { t: unknown }).t);
+                return Number.isFinite(t) && t >= tStartFilter && t <= tEndFilter;
+              }
+              return true;
+            });
+          };
+
+          const decimatePwlEnvelope = (arr: unknown[] | undefined): unknown[] | undefined => {
+            const windowed = filterPwlWindow(arr);
+            if (!Array.isArray(windowed) || windowed.length <= maxPoints || !useEnvelope) {
+              return downsamplePwl(windowed, maxPoints);
+            }
+            const buckets = Math.max(1, Math.floor(maxPoints / 2));
+            const out: unknown[] = [];
+            for (let b = 0; b < buckets; b++) {
+              const i0 = Math.floor((b * windowed.length) / buckets);
+              const i1 = Math.max(i0 + 1, Math.floor(((b + 1) * windowed.length) / buckets));
+              let minPt = windowed[i0];
+              let maxPt = windowed[i0];
+              let minIdx = i0;
+              let maxIdx = i0;
+              let minV = Infinity;
+              let maxV = -Infinity;
+              for (let i = i0; i < Math.min(i1, windowed.length); i++) {
+                const pt = windowed[i] as { v?: number };
+                const v = typeof pt?.v === 'number' ? pt.v : 0;
+                if (v < minV) { minV = v; minPt = pt; minIdx = i; }
+                if (v > maxV) { maxV = v; maxPt = pt; maxIdx = i; }
+              }
+              if (minIdx <= maxIdx) {
+                out.push(minPt);
+                if (maxIdx !== minIdx) out.push(maxPt);
+              } else {
+                out.push(maxPt);
+                out.push(minPt);
+              }
+            }
+            return out;
+          };
+
           const filterIds = Array.isArray(msg.nodeIds)
             ? new Set(msg.nodeIds.map(String))
             : null;
@@ -788,8 +875,8 @@ export function useMCPBridge(props: BridgeProps) {
               type: n.type,
               label: n.data?.label,
               voltage: n.data?.voltage,
-              voltageData: downsamplePwl(rawVd, maxPoints),
-              ...(rawVd2 && rawVd2.length > 0 ? { voltageData2: downsamplePwl(rawVd2, maxPoints) } : {}),
+              voltageData: decimatePwlEnvelope(rawVd),
+              ...(rawVd2 && rawVd2.length > 0 ? { voltageData2: decimatePwlEnvelope(rawVd2) } : {}),
               current_array: sampleByIndices(rawCur, timeIdx, maxPoints),
               time_points: sampleByIndices(rawTp, timeIdx, maxPoints),
               ...(rawCount > 0 ? { rawSampleCount: rawCount, decimated: rawCount > maxPoints } : {}),
@@ -811,8 +898,68 @@ export function useMCPBridge(props: BridgeProps) {
           });
           return {
             maxPoints,
+            ...(hasTimeWindow ? { tStart: tStartFilter, tEnd: tEndFilter } : {}),
             nodes: nodeWaveforms,
             edges: edgeWaveforms,
+          };
+        }
+
+        case 'GET_SPECTRUM': {
+          const targetId = typeof msg.nodeId === 'string' ? msg.nodeId : '';
+          const pickPts = (n: Node | undefined): { t?: number; v?: number }[] => {
+            if (!n?.data) return [];
+            const ch1 = n.data.voltageData1 as { t?: number; v?: number }[] | undefined;
+            const ch2 = n.data.voltageData2 as { t?: number; v?: number }[] | undefined;
+            const vd = n.data.voltageData as { t?: number; v?: number }[] | undefined;
+            if (Array.isArray(ch1) && ch1.length > 4) return ch1;
+            if (Array.isArray(ch2) && ch2.length > 4) return ch2;
+            if (Array.isArray(vd) && vd.length > 4) return vd;
+            return [];
+          };
+          const candidate = (targetId ? nodes.find(n => n.id === targetId) : undefined)
+            ?? nodes.find(n => n.type === 'scope' && pickPts(n).length > 4)
+            ?? nodes.find(n => pickPts(n).length > 4);
+          if (!candidate) {
+            return { ok: false, error: 'No node with transient waveform data found. Run a simulation first or attach a scope.' };
+          }
+          const rawPts = pickPts(candidate);
+          const times: number[] = [];
+          const vals: number[] = [];
+          for (const pt of rawPts) {
+            if (typeof pt?.t === 'number' && typeof pt?.v === 'number') {
+              // Scope/speaker voltageData timestamps are in ms; convert to seconds for Hz FFT
+              times.push(pt.t / 1000);
+              vals.push(pt.v);
+            }
+          }
+          const z0 = typeof msg.z0 === 'number' && msg.z0 > 0 ? msg.z0 : 50;
+          const spec = computeSpectrum(times, vals, { z0 });
+          if (!spec) {
+            return { ok: false, error: 'Insufficient waveform samples for spectrum computation.' };
+          }
+          const maxBins = Math.max(16, Math.min(2048, Math.round(Number(msg.maxPoints) || 512)));
+          const stride = Math.max(1, Math.ceil(spec.bins.length / maxBins));
+          const sampledBins = spec.bins.filter((_, i) => i % stride === 0);
+          const constellationResult = (typeof msg.carrierFreqHz === 'number' && msg.carrierFreqHz > 0 && typeof msg.symbolRateHz === 'number' && msg.symbolRateHz > 0)
+            ? demodulateIQConstellation(times, vals, msg.carrierFreqHz, msg.symbolRateHz, msg.constellation ?? '16QAM')
+            : undefined;
+          return {
+            ok: true,
+            nodeId: candidate.id,
+            z0,
+            sampleRateHz: spec.sampleRateHz,
+            binWidthHz: spec.binWidthHz,
+            carrierFreqHz: spec.carrierFreqHz,
+            carrierMagDbv: spec.carrierMagDbv,
+            carrierPowerDbm: spec.carrierPowerDbm,
+            noiseFloorDbm: spec.noiseFloorDbm,
+            noiseFloorDbmHz: spec.noiseFloorDbmHz,
+            snrDb: spec.snrDb,
+            sfdrDb: spec.sfdrDb,
+            thdPct: spec.thdPct,
+            occupiedBwHz: spec.occupiedBwHz,
+            bins: sampledBins,
+            ...(constellationResult ? { constellation: constellationResult } : {}),
           };
         }
 

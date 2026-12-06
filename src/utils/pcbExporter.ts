@@ -2189,17 +2189,48 @@ export function generatePcbLayout(
     );
   }
 
+  // Emit copper radiating trace segments for any on-PCB trace antennas (IFA, meander, loop, patch)
+  const antennaTraces: TraceSegment[] = [];
+  for (const comp of placed) {
+    const segs = comp.footprint.copperTraces;
+    if (!segs || segs.length === 0) continue;
+    const rad = ((comp.rotationDeg || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const feedPad = pads.find(p => p.componentId === comp.id && String(p.pinNumber) === '1');
+    const netId = feedPad?.netId || `ANT_${comp.id}`;
+    for (const seg of segs) {
+      const p1 = {
+        x: comp.x + seg.x1 * cos - seg.y1 * sin,
+        y: comp.y + seg.x1 * sin + seg.y1 * cos,
+      };
+      const p2 = {
+        x: comp.x + seg.x2 * cos - seg.y2 * sin,
+        y: comp.y + seg.x2 * sin + seg.y2 * cos,
+      };
+      antennaTraces.push({
+        netId,
+        points: [p1, p2],
+        width: seg.widthMm,
+        layer: 'top',
+      });
+    }
+  }
+
   return finishLayout(
     {
       placed,
       pads,
       cutouts,
-      traces: routing.traces.map((t: RoutedTrace) => ({
-        netId: t.netId,
-        points: t.points,
-        width: t.widthMm,
-        layer: t.layer ?? 'top',
-      })),
+      traces: [
+        ...routing.traces.map((t: RoutedTrace) => ({
+          netId: t.netId,
+          points: t.points,
+          width: t.widthMm,
+          layer: t.layer ?? 'top',
+        })),
+        ...antennaTraces,
+      ],
       vias: routing.vias,
       unrouted: routing.unrouted,
       completion: routing.completion,

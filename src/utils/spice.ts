@@ -4,6 +4,10 @@ import { nodeNetName, railVoltage, virtualNetPort } from './netNaming';
 import { nodeVoltages, simTime, type SimState } from './simState';
 import { partEmitters } from './netlist/partEmitters';
 import { knownLogic } from './netlist/knownLogic';
+import { rfSourceEffectiveFreqHz } from './netlist/parts/rfSource';
+import { resolveCrystalBvd } from './netlist/parts/crystal';
+import { resolveVarcapFarads } from './netlist/parts/varcap';
+import { parseEngValue } from './engValue';
 
 export { sanitizeSpiceValue } from './netlist/values';
 
@@ -35,6 +39,16 @@ export type SpiceAnalysis =
       kind: 'ac';
       /** The source given `AC 1`. Every other source contributes nothing. */
       sourceNodeId: string;
+      fStart: number;
+      fStop: number;
+      pointsPerDecade: number;
+    }
+  | {
+      kind: 'noise';
+      /** Output net name (without v(...)) to measure noise at. */
+      outputNode: string;
+      /** Input voltage/current source card name (e.g. `V_rf_rf1` or node id). */
+      inputSource: string;
       fStart: number;
       fStop: number;
       pointsPerDecade: number;
@@ -77,7 +91,116 @@ export type NetlistOptions = {
   /** A slice of a run that must keep up with real time; see EmitContext.realtime. */
   realtime?: boolean;
   analysis?: SpiceAnalysis;
+  /** Explicit maximum internal transient timestep (seconds). */
+  maxTimestep?: number;
+  /** Force `uic` on `.tran` (useful for oscillator startup with IC= on L/C). */
+  uic?: boolean;
+  /** Maximum transient point budget for auto-scaled RF timestep (default 50,000). */
+  maxPoints?: number;
+  /** Automatically seed a tiny initial inductor current for autonomous LC/crystal oscillators. */
+  autoOscillatorKick?: boolean;
 };
+
+export interface RfWindowRecommendation {
+  maxFreqHz: number;
+  recommendedSimLength: number;
+  recommendedTmax: number;
+  estimatedPoints: number;
+  exceedsBudget: boolean;
+  diagnostic?: string;
+}
+
+/**
+ * Estimates the highest RF/carrier frequency present in the circuit from
+ * RF sources, signal generators, AC sources, crystals, and LC tanks.
+ */
+export function estimateCircuitMaxFreqHz(nodes: Node[]): number {
+  let maxFreq = 0;
+  let minL = Infinity;
+  let minC = Infinity;
+  let hasRfPart = false;
+
+  for (const n of nodes) {
+    const d = (n.data ?? {}) as Record<string, unknown>;
+    if (n.type === 'rf_source') {
+      hasRfPart = true;
+      const f = rfSourceEffectiveFreqHz(d);
+      if (f > maxFreq) maxFreq = f;
+    } else if (n.type === 'crystal') {
+      hasRfPart = true;
+      const f = resolveCrystalBvd(d).freqHz;
+      if (f > maxFreq) maxFreq = f;
+    } else if (n.type === 'acvoltage' || n.type === 'signalgen') {
+      const f = Number(d.frequency);
+      if (Number.isFinite(f) && f > maxFreq) maxFreq = f;
+    } else if (n.type === 'inductor') {
+      const raw = d.inductance ?? d.label;
+      const l = typeof raw === 'number' ? raw : parseEngValue(String(raw ?? ''));
+      if (l !== null && l > 0 && l < minL) minL = l;
+    } else if (n.type === 'capacitor') {
+      const raw = d.capacitance ?? d.label;
+      const c = typeof raw === 'number' ? raw : parseEngValue(String(raw ?? ''));
+      if (c !== null && c > 0 && c < minC) minC = c;
+    } else if (n.type === 'varcap') {
+      hasRfPart = true;
+      const c = resolveVarcapFarads(d);
+      if (c > 0 && c < minC) minC = c;
+    }
+  }
+
+  // Only infer LC tank frequency when an RF-scale tank or RF part is present
+  if (Number.isFinite(minL) && Number.isFinite(minC)) {
+    const fTank = 1 / (2 * Math.PI * Math.sqrt(minL * minC));
+    if (Number.isFinite(fTank) && (hasRfPart || fTank >= 50e3) && fTank > maxFreq) {
+      maxFreq = fTank;
+    }
+  }
+
+  return maxFreq;
+}
+
+/**
+ * Recommends a transient window and timestep for RF circuits, and produces a
+ * structured diagnostic if `simLength * maxFreqHz` exceeds the WASM point budget.
+ */
+export function recommendRfSimWindow(
+  nodes: Node[],
+  simLength?: number,
+  maxPoints = 50_000,
+): RfWindowRecommendation {
+  const maxFreqHz = estimateCircuitMaxFreqHz(nodes);
+  if (maxFreqHz <= 0) {
+    return {
+      maxFreqHz: 0,
+      recommendedSimLength: simLength ?? 0.05,
+      recommendedTmax: 1e-3,
+      estimatedPoints: 50,
+      exceedsBudget: false,
+    };
+  }
+  // Check if any AM rf_source exists to recommend 2-3 modulation cycles
+  const amNode = nodes.find(n => n.type === 'rf_source' && String(n.data?.mode ?? 'am').toLowerCase() === 'am');
+  const modFreq = amNode ? Math.max(1, Number(amNode.data?.modFreqHz) || 1000) : 0;
+  const idealTmax = 1 / (20 * maxFreqHz);
+  const recommendedSimLength = amNode && (2.5 / modFreq) / idealTmax <= maxPoints
+    ? 2.5 / modFreq
+    : Math.min(200 / maxFreqHz, (maxPoints * 0.5) * idealTmax);
+  const win = simLength ?? recommendedSimLength;
+  const rawPoints = Math.ceil(win / idealTmax);
+  const exceedsBudget = rawPoints > maxPoints;
+  const recommendedTmax = exceedsBudget ? win / maxPoints : idealTmax;
+  const diagnostic = exceedsBudget
+    ? `Window ${(win * 1e3).toPrecision(3)} ms at ${(maxFreqHz / 1e6).toPrecision(4)} MHz needs ~${rawPoints.toLocaleString()} timesteps (budget: ${maxPoints.toLocaleString()}). Use a shorter window (≤${(recommendedSimLength * 1e6).toPrecision(3)} µs) or enable Scaled-Carrier / IF Test Mode (scaledCarrierHz) on rf_source.`
+    : undefined;
+  return {
+    maxFreqHz,
+    recommendedSimLength,
+    recommendedTmax,
+    estimatedPoints: Math.min(rawPoints, maxPoints),
+    exceedsBudget,
+    diagnostic,
+  };
+}
 
 /**
  * Whether any part of the circuit emits differently at different times —
@@ -93,11 +216,35 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
     simLength = 1.0,
     simResolution = 'normal',
     mcuDrives = {},
-    initialConditions,
+    initialConditions: rawInitialConditions,
     hilMaxStepMs,
     realtime = false,
     analysis = { kind: 'tran' },
+    maxTimestep,
+    uic = false,
+    maxPoints = 50_000,
+    autoOscillatorKick = false,
   } = options;
+
+  // Optional oscillator self-start kick: seed 1 µA initial current on the first
+  // inductor when an autonomous LC/crystal oscillator has no external RF/AC source.
+  let initialConditions = rawInitialConditions;
+  if (autoOscillatorKick && analysis.kind === 'tran' && !initialConditions) {
+    const hasActiveDevice = nodes.some(n =>
+      n.type === 'npn' || n.type === 'pnp' || n.type === 'nmos' || n.type === 'pmos' || n.type === 'njf' || n.type === 'pjf',
+    );
+    const hasDrivenSource = nodes.some(n =>
+      n.type === 'rf_source' || n.type === 'acvoltage' || (n.type === 'signalgen' && Number(n.data?.frequency) > 0),
+    );
+    const hasCap = nodes.some(n => n.type === 'capacitor' || n.type === 'varcap' || n.type === 'crystal');
+    const firstInductor = nodes.find(n => n.type === 'inductor');
+    const hasExplicitPartIc = nodes.some(n =>
+      n.data?.ic !== undefined && n.data?.ic !== null && n.data?.ic !== '' && Number.isFinite(Number(n.data.ic)),
+    );
+    if (hasActiveDevice && !hasDrivenSource && hasCap && firstInductor && !hasExplicitPartIc) {
+      initialConditions = { [`i(l_${firstInductor.id})`]: 1e-6 };
+    }
+  }
   let netlist = "Circuit Simulation\n";
   
   // 1. Map connections to nets. A port is `${node.id}-${handle}`.
@@ -295,6 +442,21 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
     return { netlist, portToNet, pins: [...pinsByPort.values()] };
   }
 
+  if (analysis.kind === 'noise') {
+    const decades = Math.max(1, Math.round(analysis.pointsPerDecade));
+    const outRef = analysis.outputNode.toLowerCase().startsWith('v(')
+      ? analysis.outputNode
+      : `v(${analysis.outputNode})`;
+    // Resolve node id -> SPICE voltage source name if caller passed a node id
+    const srcNode = nodes.find(n => n.id === analysis.inputSource);
+    const srcCard = srcNode
+      ? (srcNode.type === 'rf_source' ? `V_rf_${srcNode.id}` : `V_${srcNode.id}`)
+      : analysis.inputSource;
+    netlist += `.noise ${outRef} ${srcCard} dec ${decades} ${analysis.fStart} ${analysis.fStop}\n`;
+    netlist += `.end\n`;
+    return { netlist, portToNet, pins: [...pinsByPort.values()] };
+  }
+
   // Apply initial conditions if present (wrapped to stay under ngspice's ~1024-char line buffer)
   const icEntries = nodeVoltages(initialConditions)
     .filter(([, val]) => Number.isFinite(val))
@@ -312,8 +474,33 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
   // Only enable `uic` when there is actual voltage or inductor state to seed
   // (not when `initialConditions` carries only `@t`).
   const hasInductorIc = Object.keys(initialConditions ?? {}).some(k => /^i\(l/.test(k));
-  const useUic = (icEntries.length > 0 || hasInductorIc) ? ' uic' : '';
-  if (hasAudio) {
+  const hasPartIc = nodes.some(n =>
+    (n.type === 'inductor' || n.type === 'capacitor' || n.type === 'varcap' || n.type === 'crystal')
+    && n.data?.ic !== undefined && n.data?.ic !== null && n.data?.ic !== '' && Number.isFinite(Number(n.data.ic)),
+  );
+  const useUic = (uic || icEntries.length > 0 || hasInductorIc || hasPartIc) ? ' uic' : '';
+  const fmtStep = (t: number) =>
+    t < 1e-9
+      ? `${Number((t * 1e12).toPrecision(4))}p`
+      : t < 1e-6
+        ? `${Number((t * 1e9).toPrecision(4))}n`
+        : t < 1e-3
+          ? `${Number((t * 1e6).toPrecision(4))}u`
+          : `${Number((t * 1e3).toPrecision(4))}m`;
+
+  const hasRfSourceOrCrystal = nodes.some(n => n.type === 'rf_source' || n.type === 'crystal');
+
+  if (maxTimestep !== undefined && Number.isFinite(maxTimestep) && maxTimestep > 0) {
+    const stepStr = fmtStep(maxTimestep);
+    netlist += `.tran ${stepStr} ${simLength}s 0 ${stepStr}${useUic}\n`;
+  } else if (hasRfSourceOrCrystal) {
+    const rfMaxFreq = estimateCircuitMaxFreqHz(nodes);
+    const idealTmax = rfMaxFreq > 0 ? 1 / (20 * rfMaxFreq) : simLength / 2000;
+    const budgetTmax = simLength / Math.max(500, maxPoints);
+    const tmax = Math.max(budgetTmax, Math.min(simLength / 100, idealTmax));
+    const tmaxStr = fmtStep(tmax);
+    netlist += `.tran ${tmaxStr} ${simLength}s 0 ${tmaxStr}${useUic}\n`;
+  } else if (hasAudio) {
     // 0.05ms step → 20kHz Nyquist → captures full audio bandwidth
     netlist += `.tran 0.05m ${simLength}s 0 0.05m${useUic}\n`;
   } else if (hilMaxStepMs !== undefined) {
@@ -326,12 +513,7 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
   } else if (simResolution === 'high') {
     if (simLength < 0.05) {
       const tmax = Math.min(1e-4, simLength / 500);
-      const tmaxStr = tmax < 1e-6
-        ? `${Number((tmax * 1e9).toPrecision(4))}n`
-        : tmax < 1e-3
-          ? `${Number((tmax * 1e6).toPrecision(4))}u`
-          : `${Number((tmax * 1e3).toPrecision(4))}m`;
-      netlist += `.tran 1m ${simLength}s 0 ${tmaxStr}${useUic}\n`;
+      netlist += `.tran 1m ${simLength}s 0 ${fmtStep(tmax)}${useUic}\n`;
     } else {
       netlist += `.tran 1m ${simLength}s 0 0.1m${useUic}\n`;
     }
@@ -347,20 +529,10 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
     }
     if (maxFreq > 50) {
       const tmax = Math.max(simLength / 2000, Math.min(1e-3, 1 / (20 * maxFreq)));
-      const tmaxStr = tmax < 1e-6
-        ? `${Number((tmax * 1e9).toPrecision(4))}n`
-        : tmax < 1e-3
-          ? `${Number((tmax * 1e6).toPrecision(4))}u`
-          : `${Number((tmax * 1e3).toPrecision(4))}m`;
-      netlist += `.tran 1m ${simLength}s 0 ${tmaxStr}${useUic}\n`;
+      netlist += `.tran 1m ${simLength}s 0 ${fmtStep(tmax)}${useUic}\n`;
     } else if (simLength < 0.01) {
       const tmax = simLength / 200;
-      const tmaxStr = tmax < 1e-6
-        ? `${Number((tmax * 1e9).toPrecision(4))}n`
-        : tmax < 1e-3
-          ? `${Number((tmax * 1e6).toPrecision(4))}u`
-          : `${Number((tmax * 1e3).toPrecision(4))}m`;
-      netlist += `.tran 1m ${simLength}s 0 ${tmaxStr}${useUic}\n`;
+      netlist += `.tran 1m ${simLength}s 0 ${fmtStep(tmax)}${useUic}\n`;
     } else {
       netlist += `.tran 1m ${simLength}s${useUic}\n`;
     }
