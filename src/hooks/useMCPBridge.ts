@@ -12,7 +12,7 @@ import { captureCircuit, captureCircuitThumb, PAD } from '../utils/canvasCapture
 import { presets as builtinPresets } from '../utils/presets';
 import { upgradeLegacyLabels } from '../utils/legacyLabels';
 import { loadUserPresets, addUserPreset, removeUserPreset, nameToKey, loadMachiningSettings, loadLayoutSnapshot, noRoomMessage, takeLastWriteFailed } from '../utils/storage';
-import { layoutForCircuit } from '../utils/pcbLayoutStore';
+import { layoutForCircuitAsync } from '../utils/pcbLayoutStore';
 import type { NoteCard } from './useNoteCards';
 import { DEFAULT_PCB_OPTIONS, type PcbOptions } from '../utils/pcbExporter';
 import { encodeMeshPcbHandoff, layoutToMeshSpec } from '../utils/meshPcbHandoff';
@@ -905,12 +905,16 @@ export function useMCPBridge(props: BridgeProps) {
         }
 
         case 'GET_SPECTRUM': {
-          const targetId = typeof msg.nodeId === 'string' ? msg.nodeId : '';
+          const targetId = typeof msg.nodeId === 'string'
+            ? msg.nodeId
+            : (typeof msg.outputNet === 'string' ? msg.outputNet : '');
+          const wantedCh = Number((msg as Record<string, unknown>).channel) === 2 ? 2 : 1;
           const pickPts = (n: Node | undefined): { t?: number; v?: number }[] => {
             if (!n?.data) return [];
             const ch1 = n.data.voltageData1 as { t?: number; v?: number }[] | undefined;
             const ch2 = n.data.voltageData2 as { t?: number; v?: number }[] | undefined;
             const vd = n.data.voltageData as { t?: number; v?: number }[] | undefined;
+            if (wantedCh === 2 && Array.isArray(ch2) && ch2.length > 4) return ch2;
             if (Array.isArray(ch1) && ch1.length > 4) return ch1;
             if (Array.isArray(ch2) && ch2.length > 4) return ch2;
             if (Array.isArray(vd) && vd.length > 4) return vd;
@@ -1555,7 +1559,7 @@ export function useMCPBridge(props: BridgeProps) {
         case 'GET_PCB_LAYOUT': {
           if (nodes.length === 0) return { ok: false, error: 'The canvas is empty — there is no board to lay out' };
           const overrides = (msg.options ?? {}) as Partial<PcbOptions>;
-          const result = layoutForCircuit(nodes, edges, overrides);
+          const result = await layoutForCircuitAsync(nodes, edges, overrides);
           if (result.error) return { ok: false, error: result.error };
 
           const wanted = String(msg.component || '').trim();
@@ -1648,7 +1652,7 @@ export function useMCPBridge(props: BridgeProps) {
           }
           const view = rawView as 'copper' | 'component' | 'bottom' | 'composite';
           const overrides = (msg.options ?? {}) as Partial<PcbOptions>;
-          const result = layoutForCircuit(nodes, edges, overrides);
+          const result = await layoutForCircuitAsync(nodes, edges, overrides);
           if (result.error) return { ok: false, error: result.error };
 
           if ((view === 'bottom' || view === 'composite') && !result.svgBottomSide) {

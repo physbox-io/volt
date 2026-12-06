@@ -13,7 +13,7 @@ import {
 import type { Edge, Node } from '@xyflow/react';
 import { webSerialManager, type ProbeGrid } from './webSerialManager';
 import type { PcbOptions } from './pcbExporter';
-import { layoutForCircuit } from './pcbLayoutStore';
+import { layoutForCircuit, layoutForCircuitAsync } from './pcbLayoutStore';
 import { fetchMachineDevices } from './apiClient';
 import { cloudAutosave } from './cloudDocuments';
 import {
@@ -128,7 +128,7 @@ async function millCurrentBoard(args: Record<string, unknown>): Promise<{ summar
       overrides.bottomIsolationDepthZ = bottomIsolationDepthMm(planned.isolationDepthZ, tool, material);
     }
   }
-  const result = layoutForCircuit(nodes, edges, overrides);
+  const result = await layoutForCircuitAsync(nodes, edges, overrides);
   // The same merge `layoutForCircuit` makes internally: what the board was
   // actually laid out and cut with, for the archive.
   const options = { ...loadMachiningSettings(), ...overrides };
@@ -225,7 +225,10 @@ async function millCurrentBoard(args: Record<string, unknown>): Promise<{ summar
  * board, and those live in the manager.
  */
 async function probeBoardSurface(args: Record<string, unknown>): Promise<unknown> {
-  const bounds = boardBounds();
+  const { nodes, edges } = currentCircuit;
+  if (nodes.length === 0) throw new Error('There is no board on the canvas to probe.');
+  const layout = await layoutForCircuitAsync(nodes, edges);
+  const bounds = layout.error ? null : boardProbeBounds(layout);
   if (!bounds) throw new Error('There is no board on the canvas to probe.');
 
   const grid = await webSerialManager.probeSurfaceMesh({

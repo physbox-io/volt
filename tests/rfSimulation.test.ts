@@ -58,7 +58,7 @@ describe('RF source & component netlist emission', () => {
 
     expect(mkRf({ mode: 'cw', carrierFreqHz: 1e6, signalLevelDbm: 0 })).toContain('SINE(0 ');
     expect(mkRf({ mode: 'am', carrierFreqHz: 200e3, modFreqHz: 1000, modDepth: 0.5, noiseFloorDbmHz: -120 }))
-      .toMatch(/V_rf_rf1 .* AM\(/);
+      .toMatch(/B_rf_rf1 .* sin\(/);
     expect(mkRf({ mode: 'am', carrierFreqHz: 200e3, noiseFloorDbmHz: -120 })).toContain('TRNOISE(');
     expect(mkRf({ mode: 'fm', carrierFreqHz: 108e6, modFreqHz: 500e3, freqDevHz: 75e3 })).toContain('SFFM(0 ');
     expect(mkRf({ mode: 'ssb', carrierFreqHz: 7e6, modFreqHz: 1e3, sideband: 'lsb' })).toContain('6999000');
@@ -85,8 +85,28 @@ describe('RF source & component netlist emission', () => {
         { freqHz: 220e3, levelDbm: -10, mode: 'cw' },
       ],
     });
-    expect(multiNet).toContain('V_rf_rf1_0');
+    expect(multiNet).toContain('B_rf_rf1_0');
     expect(multiNet).toContain('V_rf_rf1_1');
+
+    // Standalone wireless TX antenna couples over-the-air to mode:'rx' RX antenna with zero connecting wires
+    const otaNodes: Node[] = [
+      node('tx_src', 'rf_source', { mode: 'cw', carrierFreqHz: 10e3, signalLevelDbm: 10, noiseEnabled: false }),
+      node('ant_tx', 'antenna_tx', { resistance: 50, antennaType: 'coax_50' }),
+      node('g_tx', 'ground'),
+      node('ant_rx', 'rf_source', { mode: 'rx', pathLossDb: 6, noiseEnabled: false }),
+      node('r_rx', 'resistor', { resistance: 50 }),
+      node('g_rx', 'ground'),
+    ];
+    const otaEdges: Edge[] = [
+      wire('tx_src', 'out', 'ant_tx', 'in'),
+      wire('tx_src', 'gnd', 'g_tx', 'in'),
+      wire('ant_tx', 'gnd', 'g_tx', 'in'),
+      wire('ant_rx', 'out', 'r_rx', 'in'),
+      wire('ant_rx', 'gnd', 'g_rx', 'in'),
+      wire('r_rx', 'out', 'g_rx', 'in'),
+    ];
+    const otaNet = generateSpiceNetlist(otaNodes, otaEdges, { simLength: 0.001 }).netlist;
+    expect(otaNet).toMatch(/B_rf_ant_rx .* V\(N\d+\)/);
 
     // Scaled-carrier IF test mode
     const ifNet = mkRf({ mode: 'fm', carrierFreqHz: 108e6, scaledCarrierHz: 455e3, modFreqHz: 1000, freqDevHz: 75e3 });

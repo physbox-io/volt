@@ -27,6 +27,7 @@ export function RfSourceProperties({ node, updateData }: NodePropertiesProps) {
           onChange={e => updateData('mode', e.target.value)}
           className="w-full text-xs border border-gray-300 rounded px-2 py-1"
         >
+          <option value="rx">Wireless RX (Coupled from TX Antenna)</option>
           <option value="cw">CW (Unmodulated Carrier)</option>
           <option value="am">AM (Amplitude Modulation)</option>
           <option value="fm">FM (Frequency Modulation)</option>
@@ -38,31 +39,54 @@ export function RfSourceProperties({ node, updateData }: NodePropertiesProps) {
         </select>
       </div>
 
-      <div>
-        <label className="block font-medium text-gray-700 mb-1">Carrier Frequency (Hz)</label>
-        <NumberInput
-          step={1000}
-          value={Number.isFinite(fc) ? fc : 200e3}
-          onChange={v => updateData('carrierFreqHz', v)}
-          className="w-full text-xs border border-gray-300 rounded px-2 py-1"
-        />
-      </div>
-
-      <div>
-        <div className="flex justify-between mb-0.5">
-          <label className="font-medium text-gray-700">Signal Level</label>
-          <span className="font-mono text-gray-600">{levelDbm.toFixed(0)} dBm</span>
+      {mode === 'rx' ? (
+        <div>
+          <div className="flex justify-between mb-0.5">
+            <label className="font-medium text-gray-700">Wireless Path Loss</label>
+            <span className="font-mono text-gray-600">{Number(d.pathLossDb ?? 6).toFixed(0)} dB</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={80}
+            step={1}
+            value={Number.isFinite(Number(d.pathLossDb)) ? Number(d.pathLossDb) : 6}
+            onChange={e => updateData('pathLossDb', Number(e.target.value))}
+            className="w-full accent-emerald-600"
+          />
+          <p className="text-[10px] text-gray-500 mt-0.5">
+            Receives wirelessly from any TX Antenna in the scene — no connecting wire needed.
+          </p>
         </div>
-        <input
-          type="range"
-          min={-110}
-          max={20}
-          step={1}
-          value={Number.isFinite(levelDbm) ? levelDbm : -20}
-          onChange={e => updateData('signalLevelDbm', Number(e.target.value))}
-          className="w-full accent-indigo-600"
-        />
-      </div>
+      ) : (
+        <>
+          <div>
+            <label className="block font-medium text-gray-700 mb-1">Carrier Frequency (Hz)</label>
+            <NumberInput
+              step={1000}
+              value={Number.isFinite(fc) ? fc : 200e3}
+              onChange={v => updateData('carrierFreqHz', v)}
+              className="w-full text-xs border border-gray-300 rounded px-2 py-1"
+            />
+          </div>
+
+          <div>
+            <div className="flex justify-between mb-0.5">
+              <label className="font-medium text-gray-700">Signal Level</label>
+              <span className="font-mono text-gray-600">{levelDbm.toFixed(0)} dBm</span>
+            </div>
+            <input
+              type="range"
+              min={-110}
+              max={20}
+              step={1}
+              value={Number.isFinite(levelDbm) ? levelDbm : -20}
+              onChange={e => updateData('signalLevelDbm', Number(e.target.value))}
+              className="w-full accent-indigo-600"
+            />
+          </div>
+        </>
+      )}
 
       <div>
         <div className="flex justify-between mb-0.5">
@@ -214,7 +238,9 @@ export function RfSourceNode({ id, data, selected }: NodeProps<Node<RfSourceData
       <SchematicLabel
         placement="below"
         name={designator}
-        value={`${mode} ${formatHz(fc)} (${levelDbm}dBm)`}
+        value={mode === 'RX'
+          ? `OTA RX (-${Number(data.pathLossDb ?? 6).toFixed(0)}dB)`
+          : `${mode} ${formatHz(fc)} (${levelDbm}dBm)`}
       />
     </div>
   );

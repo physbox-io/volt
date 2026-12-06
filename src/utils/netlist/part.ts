@@ -3,6 +3,15 @@ import type { McuDrive } from '../mcu';
 import type { SimState } from '../simState';
 import type { LogicTrace } from './knownLogic';
 
+/** A connected TX antenna (`antenna_tx`) in the scene, available for over-the-air coupling to RX antennas (`rf_source` with `mode: 'rx'`). */
+export type TxAntennaRef = {
+  nodeId: string;
+  inNet: string;
+  gndNet: string;
+  resonantFreqHz: number;
+  resistanceOhm: number;
+};
+
 /** What a part is handed to write its cards with. */
 export type EmitContext = {
   /** The net one of this part's pins is on, by handle id. */
@@ -31,6 +40,8 @@ export type EmitContext = {
    * Mesh-linked run), so a part with a lighter model should use it.
    */
   realtime: boolean;
+  /** Connected TX antennas in the scene for over-the-air RF coupling. */
+  txAntennas?: TxAntennaRef[];
 };
 
 /**

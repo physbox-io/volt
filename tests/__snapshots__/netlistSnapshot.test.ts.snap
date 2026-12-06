@@ -2,7 +2,7 @@
 
 exports[`the netlist each preset writes > amEnvelopeReceiver: operating point 1`] = `
 "Circuit Simulation
-V_rf_rf1 int_rfsig_rf1 0 AM(1.4 1.428571 1000 200000 0)
+B_rf_rf1 int_rfsig_rf1 0 V = 2 * (1 + 0.7 * sin(6283.185 * time)) * sin(1256637 * time)
 V_noise_rf1 int_rfnoise_rf1 int_rfsig_rf1 TRNOISE(0.00002828427 0.00000125 0 0)
 R_src_rf1 int_rfnoise_rf1 N1 50
 R_r_cpl N1 N2 220
@@ -25,7 +25,7 @@ R_shunt_NC_scope1_ch2 NC_scope1_ch2 0 1G
 
 exports[`the netlist each preset writes > amEnvelopeReceiver: transient 1`] = `
 "Circuit Simulation
-V_rf_rf1 int_rfsig_rf1 0 AM(1.4 1.428571 1000 200000 0)
+B_rf_rf1 int_rfsig_rf1 0 V = 2 * (1 + 0.7 * sin(6283.185 * time)) * sin(1256637 * time)
 V_noise_rf1 int_rfnoise_rf1 int_rfsig_rf1 TRNOISE(0.00002828427 0.00000125 0 0)
 R_src_rf1 int_rfnoise_rf1 N1 50
 R_r_cpl N1 N2 220
@@ -48,7 +48,7 @@ R_shunt_NC_scope1_ch2 NC_scope1_ch2 0 1G
 
 exports[`the netlist each preset writes > amEnvelopeReceiver: transient, as an HIL slice 1`] = `
 "Circuit Simulation
-V_rf_rf1 int_rfsig_rf1 0 AM(1.4 1.428571 1000 200000 0)
+B_rf_rf1 int_rfsig_rf1 0 V = 2 * (1 + 0.7 * sin(6283.185 * time)) * sin(1256637 * time)
 V_noise_rf1 int_rfnoise_rf1 int_rfsig_rf1 TRNOISE(0.00002828427 0.00000125 0 0)
 R_src_rf1 int_rfnoise_rf1 N1 50
 R_r_cpl N1 N2 220

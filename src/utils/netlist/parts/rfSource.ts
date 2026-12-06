@@ -1,7 +1,7 @@
 import type { PartEmitter } from '../part';
 import { numParam } from '../params';
 
-export type RfSourceMode = 'cw' | 'am' | 'fm' | 'ssb' | 'ook' | 'fsk' | 'psk_qam' | 'multi';
+export type RfSourceMode = 'cw' | 'am' | 'fm' | 'ssb' | 'ook' | 'fsk' | 'psk_qam' | 'multi' | 'rx';
 export type RfConstellation = 'OOK' | '2FSK' | 'BPSK' | 'QPSK' | '16QAM';
 
 export interface RfStation {
@@ -99,7 +99,7 @@ function buildSymbolPwl(values: number[], symbolPeriod: number): string {
 }
 
 export const rfSource: PartEmitter = {
-  emit: (node, { net, acDrive, length }) => {
+  emit: (node, { net, acDrive, length, txAntennas }) => {
     const d = (node.data ?? {}) as Record<string, unknown>;
     const mode = (typeof d.mode === 'string' ? d.mode.toLowerCase() : 'am') as RfSourceMode;
     const fc = rfSourceEffectiveFreqHz(d);
@@ -131,22 +131,41 @@ export const rfSource: PartEmitter = {
         return `V_${cardName} ${nPos} ${nNeg} SINE(0 ${fmtNum(stVoc)} ${fmtNum(stFc)})${ac}\n`;
       }
       if (stMode === 'am') {
+        // Use a behavioral B-source rather than ngspice's built-in AM(...) card,
+        // which outputs a constant DC step in eecircuit-engine's WASM build.
+        usesBSource = true;
         const m = Math.max(0.001, Math.min(1.5, stModDepth));
-        const va = stVoc * m;
-        const vo = 1 / m;
-        return `V_${cardName} ${nPos} ${nNeg} AM(${fmtNum(va)} ${fmtNum(vo)} ${fmtNum(stModFreq)} ${fmtNum(stFc)} 0)${ac}\n`;
+        return `B_${cardName} ${nPos} ${nNeg} V = ${fmtNum(stVoc)} * (1 + ${fmtNum(m)} * sin(${fmtNum(TWO_PI * stModFreq)} * time)) * sin(${fmtNum(TWO_PI * stFc)} * time)\n`;
       }
       // FM via ngspice SFFM(VO VA FC MDI FS)
-      const fm = Math.max(1, stModFreq);
+      const fm = Math.max(0.01, stModFreq);
       const mdi = stFreqDev / fm;
       return `V_${cardName} ${nPos} ${nNeg} SFFM(0 ${fmtNum(stVoc)} ${fmtNum(stFc)} ${fmtNum(mdi)} ${fmtNum(fm)})${ac}\n`;
     };
 
-    const modFreqHz = Math.max(1, numParam(d, 'modFreqHz', 1000));
+    const modFreqHz = Math.max(0.01, numParam(d, 'modFreqHz', 1000));
     const modDepth = Math.max(0, Math.min(1.5, numParam(d, 'modDepth', 0.7)));
     const freqDevHz = Math.max(0, numParam(d, 'freqDevHz', 75e3));
 
-    if (mode === 'cw') {
+    if (mode === 'rx') {
+      // Over-the-air wireless RX antenna: couples from every connected TX antenna (`antenna_tx`)
+      // in the scene with configurable path loss (default 6 dB for benchtop testing), so a
+      // standalone transmitter can be dropped into the canvas without wiring it to the receiver.
+      const pathLossDb = Math.max(0, Math.min(160, numParam(d, 'pathLossDb', 6)));
+      const alpha = Math.pow(10, -pathLossDb / 20);
+      const coupled = (txAntennas ?? []).filter(tx => tx.inNet !== outNet);
+      if (coupled.length > 0) {
+        usesBSource = true;
+        const terms = coupled.map(tx =>
+          tx.gndNet === '0'
+            ? `(${fmtNum(alpha)} * V(${tx.inNet}))`
+            : `(${fmtNum(alpha)} * (V(${tx.inNet}) - V(${tx.gndNet})))`
+        );
+        cards += `B_rf_${node.id} ${nSig} ${gndNet} V = ${terms.join(' + ')}\n`;
+      } else {
+        cards += `V_rf_${node.id} ${nSig} ${gndNet} DC 0${acDrive}\n`;
+      }
+    } else if (mode === 'cw') {
       cards += emitSingleTone(`rf_${node.id}`, nSig, gndNet, 'cw', fc, voc, modFreqHz, 0, 0, acDrive);
     } else if (mode === 'am') {
       const modNet = net('mod_in');

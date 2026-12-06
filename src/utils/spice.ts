@@ -3,6 +3,8 @@ import type { McuDrive } from './mcu';
 import { nodeNetName, railVoltage, virtualNetPort } from './netNaming';
 import { nodeVoltages, simTime, type SimState } from './simState';
 import { partEmitters } from './netlist/partEmitters';
+import { getOnPcbAntennaSpec } from './netlist/parts/rfLoad';
+import type { TxAntennaRef } from './netlist/part';
 import { knownLogic } from './netlist/knownLogic';
 import { rfSourceEffectiveFreqHz } from './netlist/parts/rfSource';
 import { resolveCrystalBvd } from './netlist/parts/crystal';
@@ -366,6 +368,23 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
   const length = analysis.kind === 'tran' ? simLength : 0;
   const logicOf = knownLogic(nodes, portToNet, mcuDrives, length, startTime);
 
+  // Pre-collect connected TX antennas so wireless RX antennas (`rf_source` with `mode: 'rx'`)
+  // can couple over the air without needing any schematic wire between TX and RX.
+  const txAntennas: TxAntennaRef[] = [];
+  for (const n of nodes) {
+    if (n.type !== 'antenna_tx') continue;
+    const inNet = portToNet[`${n.id}-in`];
+    if (!inNet) continue;
+    const gndNet = portToNet[`${n.id}-gnd`] ?? '0';
+    const d = (n.data ?? {}) as Record<string, unknown>;
+    const spec = typeof d.antennaType === 'string' ? getOnPcbAntennaSpec(d.antennaType) : undefined;
+    const customFreq = Number(d.antennaFreqHz);
+    const resonantFreqHz = Number.isFinite(customFreq) && customFreq > 0 ? customFreq : (spec?.resonantFreqHz || 0);
+    const r = Number(d.resistance);
+    const resistanceOhm = Number.isFinite(r) && r > 0 ? r : (spec?.radiationResistanceOhm ?? 50);
+    txAntennas.push({ nodeId: n.id, inNet, gndNet, resonantFreqHz, resistanceOhm });
+  }
+
   // 2. Each part's cards, then each library its parts instance, once
   const partsByType = new Map<string, Node[]>();
   nodes.forEach(node => {
@@ -383,6 +402,7 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
       length,
       logic: handle => logicOf(getNet(node.id, handle)),
       realtime,
+      txAntennas,
     });
     const same = partsByType.get(node.type!) ?? [];
     same.push(node);

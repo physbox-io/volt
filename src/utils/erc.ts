@@ -220,7 +220,9 @@ export function runErc({ nodes, pins, portToNet, nameOf }: ErcInput): Advisory[]
     p =>
       !p.connected &&
       !isIgnored(nodeById.get(p.nodeId), p.handleId) &&
-      !connectedMcuIds.has(p.nodeId),
+      !connectedMcuIds.has(p.nodeId) &&
+      // `rf_source` `mod_in` is an optional external-modulation input (internal AM/FM/CW/RX leaves it open).
+      !(p.nodeType === 'rf_source' && p.handleId === 'mod_in'),
   );
   for (const p of floatingPins) {
     out.push({
