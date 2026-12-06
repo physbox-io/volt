@@ -688,7 +688,7 @@ export const potDimmer: CircuitPreset = {
     { id: 'pot1', type: 'potentiometer', position: { x: 250, y: 152 }, data: { label: '1k', position: 50 } },
     { id: 'r1', type: 'resistor', position: { x: 450, y: 140 }, data: { label: '100' } },
     { id: 'led1', type: 'led', position: { x: 650, y: 136 }, data: { label: 'LED', color: 'lime', v_drop: 2.0, max_current: 20 } },
-    { id: 'mm1', type: 'multimeter', position: { x: 350, y: 57.5 }, data: { label: 'Wiper V' } },
+    { id: 'mm1', type: 'multimeter', position: { x: 350, y: 20 }, data: { label: 'Wiper V' } },
     { id: 'g1', type: 'ground', position: { x: 350, y: 350 }, data: { label: 'GND' } },
   ],
   edges: [

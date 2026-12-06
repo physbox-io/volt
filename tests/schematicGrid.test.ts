@@ -124,19 +124,23 @@ describe('preset pins line up', () => {
   );
 
   it.each(Object.keys(presets).filter(k => (presets[k].nodes ?? []).length > 0))(
-    '%s has no ground symbol overlapping a scope card',
+    '%s has no component overlapping a scope or multimeter card',
     key => {
       const nodes = presets[key].nodes ?? [];
-      const scopes = nodes.filter(n => n.type === 'scope');
-      const grounds = nodes.filter(n => n.type === 'ground');
+      const cards = nodes.filter(n => n.type === 'scope' || n.type === 'multimeter');
       const hits: string[] = [];
-      for (const s of scopes) {
-        for (const g of grounds) {
+      for (const c of cards) {
+        const cw = c.type === 'scope' ? 220 : 140;
+        const ch = c.type === 'scope' ? 160 : 96;
+        for (const o of nodes) {
+          if (o.id === c.id || o.type === 'junction') continue;
+          const ow = o.type === 'scope' ? 220 : o.type === 'multimeter' ? 140 : 24;
+          const oh = o.type === 'scope' ? 160 : o.type === 'multimeter' ? 96 : 24;
           if (
-            g.position.x < s.position.x + 220 && g.position.x + 24 > s.position.x &&
-            g.position.y < s.position.y + 160 && g.position.y + 24 > s.position.y
+            o.position.x < c.position.x + cw && o.position.x + ow > c.position.x &&
+            o.position.y < c.position.y + ch && o.position.y + oh > c.position.y
           ) {
-            hits.push(`${g.id} (${g.position.x},${g.position.y}) overlaps ${s.id} (${s.position.x},${s.position.y})`);
+            hits.push(`${o.id} (${o.position.x},${o.position.y}) overlaps ${c.id} (${c.position.x},${c.position.y})`);
           }
         }
       }

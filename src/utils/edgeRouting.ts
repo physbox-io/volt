@@ -52,6 +52,12 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
       return { width: 64, height: 48 };
     case 'scope':
       return { width: 220, height: 160 };
+    case 'multimeter':
+      return { width: 140, height: 96 };
+    case 'heltec_v4':
+      return { width: 160, height: 220 };
+    case 'sevenseg':
+      return { width: 64, height: 88 };
     case 'timer555':
       return { width: 128, height: 156 };
     // The registry spells these `dff`, `npn` and `pmos` — the old

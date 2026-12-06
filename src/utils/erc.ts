@@ -216,13 +216,20 @@ export function runErc({ nodes, pins, portToNet, nameOf }: ErcInput): Advisory[]
   const connectedMcuIds = new Set(
     pins.filter(p => p.connected && (p.nodeType === 'mcu' || p.nodeType === 'heltec_v4')).map(p => p.nodeId),
   );
+  const connectedScopeCh1Ids = new Set(
+    pins.filter(p => p.connected && p.nodeType === 'scope' && p.handleId === 'ch1').map(p => p.nodeId),
+  );
   const floatingPins = pins.filter(
     p =>
       !p.connected &&
       !isIgnored(nodeById.get(p.nodeId), p.handleId) &&
       !connectedMcuIds.has(p.nodeId) &&
       // `rf_source` `mod_in` is an optional external-modulation input (internal AM/FM/CW/RX leaves it open).
-      !(p.nodeType === 'rf_source' && p.handleId === 'mod_in'),
+      !(p.nodeType === 'rf_source' && p.handleId === 'mod_in') &&
+      // `scope` `ch2` is an optional second probe when `ch1` is already connected.
+      !(p.nodeType === 'scope' && p.handleId === 'ch2' && connectedScopeCh1Ids.has(p.nodeId)) &&
+      // `timer555` pin 5 (`CTRL`) has an internal 5k/10k divider and is commonly left open.
+      !(p.nodeType === 'timer555' && p.handleId === '5'),
   );
   for (const p of floatingPins) {
     out.push({
