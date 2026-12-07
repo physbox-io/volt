@@ -3,7 +3,7 @@ import { parseEngValue } from '../../engValue';
 
 export const zener: PartEmitter = {
   emit: (node, { net }) => {
-    const rawVz = Number(node.data.zenerVoltage);
+    const rawVz = Number(node.data.zenerVoltage ?? node.data.v_breakdown);
     const parsed = Number.isFinite(rawVz) && rawVz > 0
       ? rawVz
       : parseEngValue(String(node.data.label || '5.1V'));

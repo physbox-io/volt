@@ -14,8 +14,9 @@ export const RUN_READINGS = [
   'current_array', 'time_points', 'timePoints',
   'segmentVoltages', 'segmentVoltageArrays',
   'pinVoltages', 'state', 'logs', 'isSimulating',
-  'rpm', 'angleDeg', 'blown', 'signalValue', 'latchedHigh',
+  'rpm', 'angleDeg', 'servoAngleDeg', 'blown', 'signalValue', 'latchedHigh',
   'rfPowerDbm', 'rfPowerMw', 'vswr', 'vPeak',
+  'rBrightness', 'gBrightness', 'bBrightness',
 ] as const;
 
 /** Reset's list, plus what a stop paints on an LED, which Reset leaves. */

@@ -491,6 +491,7 @@ const DEFAULT_PACKAGE_BY_TYPE: Record<string, string> = {
   nor: 'DIP-14',
   xor: 'DIP-14',
   not: 'DIP-14',
+  schmitt_inv: 'DIP-14',
   sevenseg: 'DIP-10-W',
   // Sources and instruments become wire-out connectors.
   voltage: 'TERMINAL-2P',
@@ -522,6 +523,31 @@ const DEFAULT_PACKAGE_BY_TYPE: Record<string, string> = {
   pjf: 'TO-92',
   tline: 'HEADER-1x04',
   rf_mixer: 'DIP-8',
+  // RF, Timing & Analog/Mixed-Signal ICs
+  pll: 'DIP-16',
+  vco: 'DIP-8',
+  comparator: 'DIP-8',
+  vreg: 'TO-220',
+  analog_switch: 'DIP-14',
+  // Power, Switching & Isolation
+  relay: 'DIP-8',
+  optocoupler: 'DIP-8',
+  bridge_rect: 'HEADER-1x04',
+  scr: 'TO-220',
+  triac: 'TO-220',
+  tvs: 'SMA',
+  // Digital ICs
+  counter: 'DIP-16',
+  shift_reg: 'DIP-16',
+  bcd_decoder: 'DIP-16',
+  jk_ff: 'DIP-16',
+  clock: 'TERMINAL-2P',
+  // Transducers & Sensors
+  piezo: 'RADIAL-5MM',
+  servo: 'HEADER-1x03',
+  thermistor: 'RADIAL-5MM',
+  photodiode: 'LED-5MM',
+  rgb_led: 'HEADER-1x04',
 };
 
 // ---------------------------------------------------------------------------
@@ -644,9 +670,9 @@ const PACKAGE_CATALOG: { group: string; id: string; label: string }[] = [
 const CHIP_PASSIVES = ['0402', '0603', '0805', '1206', '1210'];
 /** Anything a two-pin part can be wired out through. */
 const TWO_PIN_CONNECTORS = ['HEADER-1x02', 'TERMINAL-2P'];
-/** Dual-in-line logic bodies, THT and SMD, for the 14/16-pin gate families. */
+/** Dual-in-line logic bodies, THT and SMD, plus single-gate SOT-23-5 (74LVC1G). */
 const LOGIC_BODIES = [
-  'DIP-14', 'DIP-16', 'SOIC-14', 'SOIC-16', 'TSSOP-14', 'TSSOP-16', 'SSOP-16',
+  'DIP-14', 'DIP-16', 'SOIC-14', 'SOIC-16', 'TSSOP-14', 'TSSOP-16', 'SSOP-16', 'SOT-23-5',
 ];
 
 /**
@@ -688,6 +714,7 @@ const PACKAGES_BY_TYPE: Record<string, string[]> = {
   nor: LOGIC_BODIES,
   xor: LOGIC_BODIES,
   not: LOGIC_BODIES,
+  schmitt_inv: LOGIC_BODIES,
   dff: LOGIC_BODIES,
   sevenseg: ['DIP-10-W', 'DIP-10', 'DIP-14', 'DIP-16'],
 
@@ -717,6 +744,27 @@ const PACKAGES_BY_TYPE: Record<string, string[]> = {
   pjf: ['TO-92', 'SOT-23'],
   tline: ['HEADER-1x04', 'HEADER-2x02'],
   rf_mixer: ['DIP-8', 'SOIC-8'],
+  pll: ['DIP-16', 'SOIC-16', 'TSSOP-16'],
+  vco: ['DIP-8', 'SOIC-8', 'HEADER-1x03'],
+  comparator: ['DIP-8', 'SOIC-8', 'TSSOP-8', 'DIP-14', 'SOIC-14'],
+  vreg: ['TO-220', 'SOT-223', 'TO-92', 'TO-252', 'SOT-89'],
+  analog_switch: ['DIP-14', 'SOIC-14', 'TSSOP-14'],
+  relay: ['DIP-8', 'HEADER-1x06', 'HEADER-2x03'],
+  optocoupler: ['DIP-8', 'SOIC-8', 'HEADER-1x04', 'HEADER-2x02'],
+  bridge_rect: ['HEADER-1x04', 'HEADER-2x02', 'DIP-8'],
+  scr: ['TO-220', 'TO-92', 'TO-252', 'SOT-223'],
+  triac: ['TO-220', 'TO-92', 'TO-252', 'SOT-223'],
+  tvs: ['SMA', 'SMB', 'SOD-123', 'AXIAL-0.3'],
+  counter: ['DIP-16', 'SOIC-16', 'TSSOP-16'],
+  shift_reg: ['DIP-16', 'SOIC-16', 'TSSOP-16'],
+  bcd_decoder: ['DIP-16', 'SOIC-16', 'TSSOP-16'],
+  jk_ff: ['DIP-16', 'DIP-14', 'SOIC-16', 'SOIC-14'],
+  clock: ['TERMINAL-2P', 'HEADER-1x02'],
+  piezo: ['RADIAL-5MM', 'TERMINAL-2P', 'HEADER-1x02'],
+  servo: ['HEADER-1x03', 'TERMINAL-3P'],
+  thermistor: ['RADIAL-5MM', 'AXIAL-0.3', ...CHIP_PASSIVES, ...TWO_PIN_CONNECTORS],
+  photodiode: ['LED-5MM', 'RADIAL-5MM', '0805', '1206', ...TWO_PIN_CONNECTORS],
+  rgb_led: ['HEADER-1x04'],
 };
 
 /**
@@ -2535,6 +2583,36 @@ export function resolveFootprint(
     if (modelId === '2n3055' || modelId === 'mj2955') {
       return STANDARD_FOOTPRINTS['TO-220'];
     }
+  }
+
+  // SPDT changeover switch has 3 distinct poles (in/out/nc) — use a 3-pin header rather than 4-pin tact.
+  if (type === 'switch' && customData?.switchType === 'spdt') {
+    const fp = parsePackageId('HEADER-1x03', 3);
+    if (fp) return fp;
+  }
+
+  // AMS1117-3.3 comes in SOT-223 rather than TO-220.
+  if (
+    type === 'vreg' &&
+    typeof customData?.regModel === 'string' &&
+    customData.regModel.trim().toLowerCase() === 'ams1117_3v3'
+  ) {
+    return DISCRETE_SMD_FOOTPRINTS['SOT-223'];
+  }
+
+  // Single-gate SMD logic family (74LVC1G) defaults to SOT-23-5.
+  if (
+    typeof customData?.icFamily === 'string' &&
+    customData.icFamily.trim().toLowerCase() === '74lvc1g' &&
+    (type === 'and' ||
+      type === 'or' ||
+      type === 'nand' ||
+      type === 'nor' ||
+      type === 'xor' ||
+      type === 'not' ||
+      type === 'schmitt_inv')
+  ) {
+    return DISCRETE_SMD_FOOTPRINTS['SOT-23-5'];
   }
 
   // Exact node-type lookup first — this is the path that matters, since node

@@ -82,6 +82,29 @@ import {
   njfDefaultData,
   pjfDefaultData,
   rfMixerDefaultData,
+  zenerDefaultData,
+  pllDefaultData,
+  vcoDefaultData,
+  comparatorDefaultData,
+  vregDefaultData,
+  analogSwitchDefaultData,
+  relayDefaultData,
+  optocouplerDefaultData,
+  bridgeRectDefaultData,
+  scrDefaultData,
+  triacDefaultData,
+  tvsDefaultData,
+  counterDefaultData,
+  shiftRegDefaultData,
+  bcdDecoderDefaultData,
+  schmittInvDefaultData,
+  jkFfDefaultData,
+  clockDefaultData,
+  piezoDefaultData,
+  servoDefaultData,
+  thermistorDefaultData,
+  photodiodeDefaultData,
+  rgbLedDefaultData,
 } from './partDefaults';
 import { OpAmpProperties } from './OpAmpNode';
 import { NetLabelProperties } from './NetLabelNode';
@@ -95,6 +118,28 @@ import { CrystalProperties } from './CrystalNode';
 import { TlineProperties } from './TlineNode';
 import { JfetProperties } from './JfetNode';
 import { RfMixerProperties } from './RfMixerNode';
+import { LogicGateProperties } from './LogicGateProperties';
+import { PllProperties } from './PllNode';
+import { VcoProperties } from './VcoNode';
+import { ComparatorProperties } from './ComparatorNode';
+import { VoltageRegulatorProperties } from './VoltageRegulatorNode';
+import { AnalogSwitchProperties } from './AnalogSwitchNode';
+import { RelayProperties } from './RelayNode';
+import { OptocouplerProperties } from './OptocouplerNode';
+import { BridgeRectifierProperties } from './BridgeRectifierNode';
+import { ThyristorProperties } from './ThyristorNode';
+import { TvsDiodeProperties } from './TvsDiodeNode';
+import { CounterProperties } from './CounterNode';
+import { ShiftRegisterProperties } from './ShiftRegisterNode';
+import { BcdDecoderProperties } from './BcdDecoderNode';
+import { SchmittProperties } from './SchmittNode';
+import { JkFlipFlopProperties } from './JkFlipFlopNode';
+import { ClockSourceProperties } from './ClockSourceNode';
+import { PiezoProperties } from './PiezoNode';
+import { ServoProperties } from './ServoNode';
+import { ThermistorProperties } from './ThermistorNode';
+import { PhotodiodeProperties } from './PhotodiodeNode';
+import { RgbLedProperties } from './RgbLedNode';
 
 export const nodeRegistry: Record<string, NodeMeta> = {
   voltage: { Properties: VoltageProperties },
@@ -112,7 +157,7 @@ export const nodeRegistry: Record<string, NodeMeta> = {
   pmos: { Properties: MosfetProperties },
   opamp: { Properties: OpAmpProperties },
   diode: { Properties: DiodeProperties },
-  zener: { Properties: ZenerDiodeProperties },
+  zener: { Properties: ZenerDiodeProperties, defaultData: zenerDefaultData },
   microphone: { Properties: MicrophoneProperties },
   speaker: { Properties: SpeakerProperties },
   scope: { Properties: ScopeProperties },
@@ -150,4 +195,37 @@ export const nodeRegistry: Record<string, NodeMeta> = {
   njf: { Properties: JfetProperties, defaultData: njfDefaultData },
   pjf: { Properties: JfetProperties, defaultData: pjfDefaultData },
   rf_mixer: { Properties: RfMixerProperties, defaultData: rfMixerDefaultData },
+  // Logic gates (PCB family & power net config)
+  and: { Properties: LogicGateProperties },
+  or: { Properties: LogicGateProperties },
+  not: { Properties: LogicGateProperties },
+  nand: { Properties: LogicGateProperties },
+  nor: { Properties: LogicGateProperties },
+  xor: { Properties: LogicGateProperties },
+  // RF, Timing & Analog/Mixed-Signal ICs
+  pll: { Properties: PllProperties, defaultData: pllDefaultData },
+  vco: { Properties: VcoProperties, defaultData: vcoDefaultData },
+  comparator: { Properties: ComparatorProperties, defaultData: comparatorDefaultData },
+  vreg: { Properties: VoltageRegulatorProperties, defaultData: vregDefaultData },
+  analog_switch: { Properties: AnalogSwitchProperties, defaultData: analogSwitchDefaultData },
+  // Power, Switching & Isolation
+  relay: { Properties: RelayProperties, defaultData: relayDefaultData },
+  optocoupler: { Properties: OptocouplerProperties, defaultData: optocouplerDefaultData },
+  bridge_rect: { Properties: BridgeRectifierProperties, defaultData: bridgeRectDefaultData },
+  scr: { Properties: ThyristorProperties, defaultData: scrDefaultData },
+  triac: { Properties: ThyristorProperties, defaultData: triacDefaultData },
+  tvs: { Properties: TvsDiodeProperties, defaultData: tvsDefaultData },
+  // Digital ICs
+  counter: { Properties: CounterProperties, defaultData: counterDefaultData },
+  shift_reg: { Properties: ShiftRegisterProperties, defaultData: shiftRegDefaultData },
+  bcd_decoder: { Properties: BcdDecoderProperties, defaultData: bcdDecoderDefaultData },
+  schmitt_inv: { Properties: SchmittProperties, defaultData: schmittInvDefaultData },
+  jk_ff: { Properties: JkFlipFlopProperties, defaultData: jkFfDefaultData },
+  clock: { Properties: ClockSourceProperties, defaultData: clockDefaultData },
+  // Transducers & Sensors
+  piezo: { Properties: PiezoProperties, defaultData: piezoDefaultData },
+  servo: { Properties: ServoProperties, defaultData: servoDefaultData },
+  thermistor: { Properties: ThermistorProperties, defaultData: thermistorDefaultData },
+  photodiode: { Properties: PhotodiodeProperties, defaultData: photodiodeDefaultData },
+  rgb_led: { Properties: RgbLedProperties, defaultData: rgbLedDefaultData },
 };

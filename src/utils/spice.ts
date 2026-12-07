@@ -132,9 +132,24 @@ export function estimateCircuitMaxFreqHz(nodes: Node[]): number {
       hasRfPart = true;
       const f = resolveCrystalBvd(d).freqHz;
       if (f > maxFreq) maxFreq = f;
-    } else if (n.type === 'acvoltage' || n.type === 'signalgen') {
+    } else if (n.type === 'acvoltage' || n.type === 'signalgen' || n.type === 'clock') {
       const f = Number(d.frequency);
       if (Number.isFinite(f) && f > maxFreq) maxFreq = f;
+    } else if (n.type === 'vco') {
+      const fMax = Number(d.fMax);
+      const fCenter = Number(d.fCenter);
+      const f = Number.isFinite(fMax) && fMax > 0
+        ? fMax
+        : (Number.isFinite(fCenter) && fCenter > 0 ? fCenter : 1000);
+      if (f > maxFreq) maxFreq = f;
+    } else if (n.type === 'pll') {
+      const fMax = Number(d.fMax);
+      const f = Number.isFinite(fMax) && fMax > 0 ? fMax : 5000;
+      if (f > maxFreq) maxFreq = f;
+    } else if (n.type === 'piezo') {
+      const fRes = Number(d.resonantFreq);
+      const f = Number.isFinite(fRes) && fRes > 0 ? fRes : 2700;
+      if (f > maxFreq) maxFreq = f;
     } else if (n.type === 'inductor') {
       const raw = d.inductance ?? d.label;
       const l = typeof raw === 'number' ? raw : parseEngValue(String(raw ?? ''));
@@ -540,13 +555,7 @@ export function generateSpiceNetlist(nodes: Node[], edges: Edge[], options: Netl
   } else {
     // Cap max internal step so fast sources or short RF windows don't alias/damp,
     // while keeping step count bounded.
-    let maxFreq = 0;
-    for (const n of nodes) {
-      if (n.type === 'acvoltage' || n.type === 'signalgen') {
-        const f = Number(n.data?.frequency);
-        if (Number.isFinite(f) && f > maxFreq) maxFreq = f;
-      }
-    }
+    const maxFreq = estimateCircuitMaxFreqHz(nodes);
     if (maxFreq > 50) {
       const tmax = Math.max(simLength / 2000, Math.min(1e-3, 1 / (20 * maxFreq)));
       netlist += `.tran 1m ${simLength}s 0 ${fmtStep(tmax)}${useUic}\n`;

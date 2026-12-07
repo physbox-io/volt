@@ -36,11 +36,14 @@ export const PRESET_SHELF: Record<string, { shelf: ExampleShelf; emoji: string }
   classABamp: { shelf: 'Analog & audio', emoji: '🎶' },
   currentMirror: { shelf: 'Analog & audio', emoji: '🪞' },
   portedSpeaker: { shelf: 'Analog & audio', emoji: '🔈' },
+  piezoBuzzer555: { shelf: 'Analog & audio', emoji: '🔔' },
+  piezoKnockDetector: { shelf: 'Analog & audio', emoji: '🥁' },
 
   amEnvelopeReceiver: { shelf: 'RF & radio', emoji: '📻' },
   colpittsAmTransmitter: { shelf: 'RF & radio', emoji: '📡' },
   fm108FrontEnd: { shelf: 'RF & radio', emoji: '🎛️' },
   qam1GhzMixer: { shelf: 'RF & radio', emoji: '🛰️' },
+  pllSynthesizer: { shelf: 'RF & radio', emoji: '🔒' },
 
   astableMultivibrator: { shelf: 'Timing & logic', emoji: '⏱️' },
   timer555Blink: { shelf: 'Timing & logic', emoji: '⏲️' },
@@ -48,11 +51,13 @@ export const PRESET_SHELF: Record<string, { shelf: ExampleShelf; emoji: string }
   mixedLogicBlink: { shelf: 'Timing & logic', emoji: '🔣' },
   dffBlinker: { shelf: 'Timing & logic', emoji: '🔁' },
   sevenSegDirect: { shelf: 'Timing & logic', emoji: '🔢' },
+  decadeCounter7Seg: { shelf: 'Timing & logic', emoji: '🎰' },
 
   bridgeRectifier: { shelf: 'Power', emoji: '🌉' },
   transformerRectifier: { shelf: 'Power', emoji: '🔌' },
   boostConverter: { shelf: 'Power', emoji: '⬆️' },
   buckConverter: { shelf: 'Power', emoji: '⬇️' },
+  regulated5vSupply: { shelf: 'Power', emoji: '⚡' },
 
   mcuBlink: { shelf: 'Microcontrollers', emoji: '🔆' },
   mcuSpeaker: { shelf: 'Microcontrollers', emoji: '🎵' },

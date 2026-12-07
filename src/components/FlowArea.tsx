@@ -70,6 +70,27 @@ import { CrystalNode } from './nodes/CrystalNode';
 import { TlineNode } from './nodes/TlineNode';
 import { NjfNode, PjfNode } from './nodes/JfetNode';
 import { RfMixerNode } from './nodes/RfMixerNode';
+import { PllNode } from './nodes/PllNode';
+import { VcoNode } from './nodes/VcoNode';
+import { ComparatorNode } from './nodes/ComparatorNode';
+import { VoltageRegulatorNode } from './nodes/VoltageRegulatorNode';
+import { AnalogSwitchNode } from './nodes/AnalogSwitchNode';
+import { RelayNode } from './nodes/RelayNode';
+import { OptocouplerNode } from './nodes/OptocouplerNode';
+import { BridgeRectifierNode } from './nodes/BridgeRectifierNode';
+import { ScrNode, TriacNode } from './nodes/ThyristorNode';
+import { TvsDiodeNode } from './nodes/TvsDiodeNode';
+import { CounterNode } from './nodes/CounterNode';
+import { ShiftRegisterNode } from './nodes/ShiftRegisterNode';
+import { BcdDecoderNode } from './nodes/BcdDecoderNode';
+import { SchmittNode } from './nodes/SchmittNode';
+import { JkFlipFlopNode } from './nodes/JkFlipFlopNode';
+import { ClockSourceNode } from './nodes/ClockSourceNode';
+import { PiezoNode } from './nodes/PiezoNode';
+import { ServoNode } from './nodes/ServoNode';
+import { ThermistorNode } from './nodes/ThermistorNode';
+import { PhotodiodeNode } from './nodes/PhotodiodeNode';
+import { RgbLedNode } from './nodes/RgbLedNode';
 import { AuraEdge } from './AuraEdge';
 import { EdgePathContext, useEdgePaths, useHoveredEdgeId } from './edgePathContext';
 import { findNearestEdgeAtPoint, getHandleCoord } from '../utils/nodeGeometry';
@@ -145,6 +166,28 @@ const nodeTypes = {
   njf: NjfNode,
   pjf: PjfNode,
   rf_mixer: RfMixerNode,
+  pll: PllNode,
+  vco: VcoNode,
+  comparator: ComparatorNode,
+  vreg: VoltageRegulatorNode,
+  analog_switch: AnalogSwitchNode,
+  relay: RelayNode,
+  optocoupler: OptocouplerNode,
+  bridge_rect: BridgeRectifierNode,
+  scr: ScrNode,
+  triac: TriacNode,
+  tvs: TvsDiodeNode,
+  counter: CounterNode,
+  shift_reg: ShiftRegisterNode,
+  bcd_decoder: BcdDecoderNode,
+  schmitt_inv: SchmittNode,
+  jk_ff: JkFlipFlopNode,
+  clock: ClockSourceNode,
+  piezo: PiezoNode,
+  servo: ServoNode,
+  thermistor: ThermistorNode,
+  photodiode: PhotodiodeNode,
+  rgb_led: RgbLedNode,
 };
 
 let nodeId = 1;

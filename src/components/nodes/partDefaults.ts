@@ -181,3 +181,107 @@ export function pjfDefaultData() {
 export function rfMixerDefaultData() {
   return { label: 'RF Mixer', conversionLossDb: 6, portImpedanceOhm: 50 };
 }
+
+export function zenerDefaultData() {
+  return { label: '5.1V', zenerVoltage: 5.1 };
+}
+
+export function pllDefaultData() {
+  return { label: 'CD4046', pdMode: 'xor' as const, fMin: 500, fMax: 5000, divideN: 1, vdd: 5 };
+}
+
+export function vcoDefaultData() {
+  return { label: 'VCO', fCenter: 1000, kvco: 500, fMin: 10, fMax: 100000, vcoWaveform: 'sine' as const, amplitude: 2.5, dcOffset: 2.5 };
+}
+
+export function comparatorDefaultData() {
+  return { label: 'LM393', model: 'lm393' as const, outputStage: 'open-collector' as const, hysteresisMv: 5, vHigh: 5 };
+}
+
+export function vregDefaultData() {
+  return { label: '7805', regModel: '7805' as const, vOut: 5, vDropout: 2.0, iLimit: 1.0 };
+}
+
+export function analogSwitchDefaultData() {
+  return { label: 'CD4066', rOn: 50, rOff: 1e9, vThreshold: 2.5 };
+}
+
+export function relayDefaultData() {
+  return { label: '5V Relay', coilR: 100, vPullIn: 3.5, vDropOut: 1.5, contactR: 0.05 };
+}
+
+export function optocouplerDefaultData() {
+  return { label: 'PC817', optoModel: 'PC817' as const, ctr: 100, vLed: 1.2 };
+}
+
+export function bridgeRectDefaultData() {
+  return { label: 'Bridge', v_drop: 0.7 };
+}
+
+export function scrDefaultData() {
+  return { label: 'SCR', vGateTrigger: 0.8, iHoldMa: 10, rOn: 0.2 };
+}
+
+export function triacDefaultData() {
+  return { label: 'TRIAC', vGateTrigger: 0.8, iHoldMa: 10, rOn: 0.2 };
+}
+
+export function tvsDefaultData() {
+  return { label: '5.6V', vClamp: 5.6, bidirectional: false };
+}
+
+export function counterDefaultData() {
+  return { label: 'Counter', modulus: 16, vdd: 5 };
+}
+
+export function shiftRegDefaultData() {
+  return { label: '74HC595', vdd: 5 };
+}
+
+export function bcdDecoderDefaultData() {
+  return { label: 'CD4511', vdd: 5 };
+}
+
+export function schmittInvDefaultData() {
+  return { label: '74HC14', vThresholdHigh: 3.0, vThresholdLow: 1.5, vdd: 5, icFamily: '74hc' as const };
+}
+
+export function jkFfDefaultData() {
+  return { label: 'JK FF', vdd: 5 };
+}
+
+export function clockDefaultData() {
+  return { label: '1kHz', frequency: 1000, vHigh: 5, dutyCycle: 50, manualMode: false, logicHigh: false };
+}
+
+export function piezoDefaultData() {
+  return {
+    label: '2.7kHz Piezo',
+    piezoMode: 'passive' as const,
+    resonantFreq: 2700,
+    capacitanceNf: 20,
+    vThreshold: 2.5,
+    sensorMode: 'none' as const,
+    tapVoltage: 3,
+    tapTimeMs: 10,
+    vibrationFreq: 200,
+    voltageScale: 5,
+    muted: false,
+  };
+}
+
+export function servoDefaultData() {
+  return { label: 'Servo', minPulseMs: 1.0, maxPulseMs: 2.0 };
+}
+
+export function thermistorDefaultData() {
+  return { label: '10k NTC', thermistorType: 'ntc' as const, r25: 10000, beta: 3950, temperatureC: 25 };
+}
+
+export function photodiodeDefaultData() {
+  return { label: 'Photodiode', lightLevel: 0.5, lightSensitivity: 100, darkCurrentNa: 10 };
+}
+
+export function rgbLedDefaultData() {
+  return { label: 'RGB LED', common: 'cathode' as const };
+}

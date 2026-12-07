@@ -99,6 +99,14 @@ function FootprintNumber({
   );
 }
 
+/** Display/UI/PCB-only fields whose edits never change the SPICE netlist. */
+const NON_SIM_DATA_KEYS = new Set([
+  'vDiv', 'tDiv', 'showFFT', 'showPeriod', 'width', 'height',
+  'muted', 'voltageScale', 'acCouple', 'normalize', 'outputTarget',
+  'name', 'ercIgnore', 'excludeFromPcb', 'icFamily', 'vccNet', 'gndNet',
+  'powerRatingW', 'voltageRatingV', 'reverseRatingV', 'packageId',
+]);
+
 /**
  * Every parameter a device model supplies. Cleared when a catalogue part is
  * chosen so the part itself provides them; see updateData.
@@ -241,6 +249,9 @@ export function PropertiesPanel({ selectedNode, selectedPhysicalCount = 1, desig
   const ldrId = (selectedNode?.type === 'ldr' || (selectedNode?.type === 'led' && selectedNode?.data.photodiodeMode)) ? selectedNode.id : null;
   const isWebcamActive = (selectedNode?.type === 'ldr' || (selectedNode?.type === 'led' && selectedNode?.data.photodiodeMode)) ? !!selectedNode.data.isWebcamActive : false;
 
+  const runSimulationRef = useRef(runSimulation);
+  runSimulationRef.current = runSimulation;
+
   const updateData = (key: string, value: unknown) => {
     setNodes((nds: Node[]) => nds.map(n => {
       if (n.id !== selectedNode?.id) return n;
@@ -269,12 +280,12 @@ export function PropertiesPanel({ selectedNode, selectedPhysicalCount = 1, desig
       return { ...n, data: newData };
     }));
 
-    if (isSimulating) {
+    if (isSimulating && !NON_SIM_DATA_KEYS.has(key)) {
       if (simDebounceTimerRef.current) {
         clearTimeout(simDebounceTimerRef.current);
       }
       simDebounceTimerRef.current = setTimeout(() => {
-        runSimulation();
+        runSimulationRef.current();
       }, 150);
     }
   };

@@ -28,6 +28,7 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
     case 'capacitor':
     case 'diode':
     case 'zener':
+    case 'tvs':
       return isHorizontal ? { width: 40, height: 24 } : { width: 24, height: 40 };
     case 'varcap':
     case 'crystal':
@@ -35,8 +36,18 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
       return isHorizontal ? { width: 36, height: 32 } : { width: 32, height: 36 };
     case 'led':
       return { width: 32, height: 32 };
+    case 'photodiode':
+      return { width: 44, height: 44 };
+    case 'thermistor':
+      return isHorizontal ? { width: 48, height: 36 } : { width: 36, height: 48 };
+    case 'piezo':
+      return isHorizontal ? { width: 56, height: 48 } : { width: 48, height: 56 };
     case 'switch':
-      return isHorizontal ? { width: 48, height: 32 } : { width: 32, height: 48 };
+      if (data?.switchType === 'spdt') return { width: 48, height: 48 };
+      return isHorizontal ? { width: 48, height: 40 } : { width: 40, height: 48 };
+    case 'scr':
+    case 'triac':
+      return isHorizontal ? { width: 48, height: 40 } : { width: 40, height: 48 };
     case 'voltage':
     case 'ground':
     case 'powerrail':
@@ -44,9 +55,36 @@ export function getNodeDimensions(type: string, data: Node['data'] | undefined) 
     case 'netlabel':
       return { width: 64, height: 20 };
     case 'opamp':
+    case 'comparator':
+    case 'schmitt_inv':
       return { width: 80, height: 80 };
     case 'signalgen':
+    case 'clock':
       return { width: 88, height: 64 };
+    case 'vco':
+    case 'analog_switch':
+      return { width: 64, height: 56 };
+    case 'vreg':
+      return { width: 72, height: 56 };
+    case 'relay':
+      return { width: 72, height: 64 };
+    case 'optocoupler':
+    case 'bridge_rect':
+      return { width: 64, height: 48 };
+    case 'pll':
+      return { width: 112, height: 108 };
+    case 'counter':
+      return { width: 96, height: 112 };
+    case 'shift_reg':
+      return { width: 104, height: 144 };
+    case 'bcd_decoder':
+      return { width: 96, height: 128 };
+    case 'jk_ff':
+      return { width: 88, height: 104 };
+    case 'servo':
+      return { width: 104, height: 72 };
+    case 'rgb_led':
+      return { width: 76, height: 72 };
     case 'speaker':
     case 'microphone':
       return { width: 64, height: 48 };

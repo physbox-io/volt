@@ -714,6 +714,28 @@ export const DIODE_MODELS: DiodeModelDef[] = [
     cjo: '7p',
     tt: '5n',
   },
+  {
+    id: '1n4007',
+    name: '1N4007',
+    description: 'General-purpose 1A 1000V silicon power rectifier diode (Vf≈0.75V)',
+    vDrop: 0.75,
+    is: 7.02e-9,
+    rs: 0.034,
+    n: 1.8,
+    cjo: '10p',
+    tt: '5u',
+  },
+  {
+    id: '1n5819',
+    name: '1N5819 (Power Schottky)',
+    description: '1A 40V Schottky barrier power rectifier diode (Vf≈0.35V)',
+    vDrop: 0.35,
+    is: 3.19e-5,
+    rs: 0.045,
+    n: 1.1,
+    cjo: '110p',
+    tt: '10n',
+  },
 ];
 
 export function getDiodeModel(modelId?: string): DiodeModelDef | undefined {

@@ -781,6 +781,156 @@ export function Sidebar({
             </div>
             <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">RF Mixer</span>
           </div>
+          <div {...partProps('pll')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">PLL</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">PLL (4046)</span>
+          </div>
+          <div {...partProps('vco')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">VCO</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">VCO</span>
+          </div>
+        </div>
+
+        <div className={sectionTitleClass}>Analog & Power</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <div {...partProps('zener')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">ZNR</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Zener Diode</span>
+          </div>
+          <div {...partProps('comparator')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">CMP</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Comparator</span>
+          </div>
+          <div {...partProps('vreg')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">7805</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">V-Regulator</span>
+          </div>
+          <div {...partProps('analog_switch')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">4066</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Analog Sw</span>
+          </div>
+          <div {...partProps('relay')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">RLY</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Relay</span>
+          </div>
+          <div {...partProps('optocoupler')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">OPTO</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Optocoupler</span>
+          </div>
+          <div {...partProps('bridge_rect')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">BR</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Bridge Rect</span>
+          </div>
+          <div {...partProps('scr')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">SCR</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">SCR</span>
+          </div>
+          <div {...partProps('triac')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">TRIAC</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">TRIAC</span>
+          </div>
+          <div {...partProps('tvs')}>
+            <div className={iconClass}>
+              <div className="border border-slate-300 dark:border-slate-600 rounded px-1 py-0.5 text-[7px] font-bold">TVS</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">TVS Diode</span>
+          </div>
+        </div>
+
+        <div className={sectionTitleClass}>Digital ICs</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <div {...partProps('counter')}>
+            <div className={iconClass}>
+              <div className="border border-indigo-300 dark:border-indigo-700 rounded px-1 py-0.5 text-[7px] font-bold">CNT</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Counter</span>
+          </div>
+          <div {...partProps('shift_reg')}>
+            <div className={iconClass}>
+              <div className="border border-indigo-300 dark:border-indigo-700 rounded px-1 py-0.5 text-[7px] font-bold">595</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Shift Reg</span>
+          </div>
+          <div {...partProps('bcd_decoder')}>
+            <div className={iconClass}>
+              <div className="border border-indigo-300 dark:border-indigo-700 rounded px-1 py-0.5 text-[7px] font-bold">4511</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">BCD→7Seg</span>
+          </div>
+          <div {...partProps('schmitt_inv')}>
+            <div className={iconClass}>
+              <div className="border border-indigo-300 dark:border-indigo-700 rounded px-1 py-0.5 text-[7px] font-bold">7414</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Schmitt Inv</span>
+          </div>
+          <div {...partProps('jk_ff')}>
+            <div className={iconClass}>
+              <div className="border border-indigo-300 dark:border-indigo-700 rounded px-1 py-0.5 text-[7px] font-bold">JK</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">JK Flip-Flop</span>
+          </div>
+          <div {...partProps('clock')}>
+            <div className={iconClass}>
+              <div className="border border-indigo-300 dark:border-indigo-700 rounded px-1 py-0.5 text-[7px] font-bold">CLK</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Clock</span>
+          </div>
+        </div>
+
+        <div className={sectionTitleClass}>Transducers & Sensors</div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <div {...partProps('piezo')}>
+            <div className={iconClass}>
+              <div className="border border-emerald-300 dark:border-emerald-700 rounded px-1 py-0.5 text-[7px] font-bold">PIEZO</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Piezo</span>
+          </div>
+          <div {...partProps('servo')}>
+            <div className={iconClass}>
+              <div className="border border-emerald-300 dark:border-emerald-700 rounded px-1 py-0.5 text-[7px] font-bold">SRV</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">RC Servo</span>
+          </div>
+          <div {...partProps('thermistor')}>
+            <div className={iconClass}>
+              <div className="border border-emerald-300 dark:border-emerald-700 rounded px-1 py-0.5 text-[7px] font-bold">NTC</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Thermistor</span>
+          </div>
+          <div {...partProps('photodiode')}>
+            <div className={iconClass}>
+              <div className="border border-emerald-300 dark:border-emerald-700 rounded px-1 py-0.5 text-[7px] font-bold">PD</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Photodiode</span>
+          </div>
+          <div {...partProps('rgb_led')}>
+            <div className={iconClass}>
+              <div className="border border-emerald-300 dark:border-emerald-700 rounded px-1 py-0.5 text-[7px] font-bold">RGB</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">RGB LED</span>
+          </div>
         </div>
       </aside>
     </div>

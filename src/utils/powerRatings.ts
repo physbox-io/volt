@@ -211,12 +211,25 @@ export function checkComponentRatings({ nodes, portToNet, result, nameOf }: Rati
     // part — so this only ever fires for someone who has told Volt what they
     // are holding. Guessing a default here would invent a failure.
     else if (node.type === 'capacitor') {
+      const v = across(node.id, 'in', 'out');
+      if (!v) continue;
+      if (data.polarized && v.length > 0) {
+        let minV = Infinity;
+        for (const x of v) if (x < minV) minV = x;
+        if (minV < -0.5) {
+          out.push({
+            id: `rating:cap-reverse:${node.id}`,
+            severity: 'warning',
+            nodeId: node.id,
+            title: `${nameOf(node.id)} is reverse-biased to ${minV.toFixed(1)}V`,
+            detail: 'Polarized electrolytic capacitors vent or fail short when reverse-biased. Flip the capacitor or use a non-polarized type.',
+          });
+        }
+      }
       const rating = typeof data.voltageRatingV === 'number'
         ? data.voltageRatingV
         : parseEngValue(String(data.voltageRatingV ?? ''));
       if (rating === null || !Number.isFinite(rating) || rating <= 0) continue;
-      const v = across(node.id, 'in', 'out');
-      if (!v) continue;
       let peak = 0;
       for (const x of v) if (Math.abs(x) > peak) peak = Math.abs(x);
       if (peak <= rating) continue;

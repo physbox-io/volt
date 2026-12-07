@@ -76,6 +76,8 @@ export type ResistorNodeData = BaseNodeData & {
 export type CapacitorNodeData = BaseNodeData & {
   /** Farads; see `resistance` above for why both exist. */
   capacitance?: number;
+  /** Electrolytic / polarized capacitor: draws curved-plate + symbol and checks reverse voltage in ERC. */
+  polarized?: boolean;
 };
 
 export type InductorNodeData = BaseNodeData & {
@@ -118,7 +120,7 @@ export type CurrentSourceNodeData = BaseNodeData & {
   value?: number;
 };
 
-export type Waveform = 'sine' | 'square' | 'triangle' | 'sawtooth';
+export type Waveform = 'sine' | 'square' | 'triangle' | 'sawtooth' | 'pulse';
 
 export type SignalGeneratorNodeData = BaseNodeData & {
   waveform?: Waveform;
@@ -138,6 +140,8 @@ export type DiodeNodeData = BaseNodeData & {
 export type ZenerDiodeNodeData = BaseNodeData & {
   /** Reverse breakdown in volts. */
   v_breakdown?: number;
+  /** Reverse breakdown in volts (alias used by PropertiesPanel & presets). */
+  zenerVoltage?: number;
 };
 
 /**
@@ -232,6 +236,8 @@ export type SevenSegmentNodeData = BaseNodeData & {
 export type SwitchNodeData = BaseNodeData & {
   /** Absent counts as open — the switch ships open. */
   isOpen?: boolean;
+  /** Switch topology: SPST toggle (default), SPDT changeover, or momentary pushbutton. */
+  switchType?: 'spst' | 'spdt' | 'momentary';
 };
 
 /* ── Instruments ──────────────────────────────────────────────────────── */
@@ -435,6 +441,245 @@ export type ElectromechNodeData = BaseNodeData & {
   blown?: boolean;
 };
 
+/* ── Logic IC family & PCB packing ───────────────────────────────────── */
+
+export type LogicIcFamily = '74hc' | 'cd4000' | '74lvc1g';
+
+export type LogicGateNodeData = BaseNodeData & {
+  /** Physical IC family used for PCB pinout & multi-gate packing. Defaults to '74hc'. */
+  icFamily?: LogicIcFamily;
+  /** Optional explicit VCC net name for PCB power pin wiring (defaults to auto-detected power rail). */
+  vccNet?: string;
+  /** Optional explicit GND net name for PCB ground pin wiring (defaults to ground net). */
+  gndNet?: string;
+};
+
+/* ── RF, Timing & Mixed-Signal ICs ───────────────────────────────────── */
+
+export type PllNodeData = BaseNodeData & {
+  /** Phase detector mode: 'xor' (Type I, CD4046 PC1) or 'pfd' (Type II edge-triggered). */
+  pdMode?: 'xor' | 'pfd';
+  /** VCO minimum frequency in Hz (at 0V control). */
+  fMin?: number;
+  /** VCO maximum frequency in Hz (at vdd control). */
+  fMax?: number;
+  /** Optional internal feedback divider ratio N (1 = external feedback via sig_in). */
+  divideN?: number;
+  /** Supply / output logic high voltage in volts (default 5V). */
+  vdd?: number;
+};
+
+export type VcoNodeData = BaseNodeData & {
+  /** Center frequency in Hz (at vCtrl = vCenter). */
+  fCenter?: number;
+  /** Sensitivity in Hz/V (Kvco). */
+  kvco?: number;
+  /** Minimum clamped frequency in Hz. */
+  fMin?: number;
+  /** Maximum clamped frequency in Hz. */
+  fMax?: number;
+  /** Output waveform shape. */
+  vcoWaveform?: 'sine' | 'square';
+  /** Output peak amplitude in volts. */
+  amplitude?: number;
+  /** Output DC offset in volts. */
+  dcOffset?: number;
+};
+
+export type ComparatorNodeData = BaseNodeData & {
+  /** Comparator part model (e.g., 'lm393', 'lm339', 'tlv3501', 'ideal'). */
+  model?: string;
+  /** Output stage: open-collector (needs pull-up, LM393) or push-pull. */
+  outputStage?: 'open-collector' | 'push-pull';
+  /** Built-in input hysteresis in mV. */
+  hysteresisMv?: number;
+  /** Output high voltage for push-pull mode when rails are unconnected. */
+  vHigh?: number;
+};
+
+export type VoltageRegulatorNodeData = BaseNodeData & {
+  /** Regulator preset: '7805' | '7812' | 'ams1117_3v3' | 'lm317' | 'custom'. */
+  regModel?: string;
+  /** Regulated output voltage in volts. */
+  vOut?: number;
+  /** Dropout voltage in volts. */
+  vDropout?: number;
+  /** Current limit in amps. */
+  iLimit?: number;
+};
+
+export type AnalogSwitchNodeData = BaseNodeData & {
+  /** On-state resistance in ohms (default 50). */
+  rOn?: number;
+  /** Off-state resistance in ohms (default 1e9). */
+  rOff?: number;
+  /** Control threshold voltage in volts (default 2.5). */
+  vThreshold?: number;
+};
+
+/* ── Power, Switching & Isolation ────────────────────────────────────── */
+
+export type RelayNodeData = BaseNodeData & {
+  /** Coil DC resistance in ohms (default 100). */
+  coilR?: number;
+  /** Coil pull-in voltage in volts (default 3.5). */
+  vPullIn?: number;
+  /** Coil drop-out voltage in volts (default 1.5). */
+  vDropOut?: number;
+  /** Contact closed resistance in ohms (default 0.05). */
+  contactR?: number;
+};
+
+export type OptocouplerNodeData = BaseNodeData & {
+  /** Current Transfer Ratio, % (default 100 = 1.0). */
+  ctr?: number;
+  /** LED forward drop in volts (default 1.2). */
+  vLed?: number;
+  /** Part model label (e.g., 'PC817', '4N25'). */
+  optoModel?: string;
+};
+
+export type BridgeRectifierNodeData = BaseNodeData & {
+  /** Per-diode forward drop in volts (default 0.7). */
+  v_drop?: number;
+};
+
+export type ThyristorNodeData = BaseNodeData & {
+  /** Gate trigger threshold voltage in volts (default 0.8). */
+  vGateTrigger?: number;
+  /** Holding current in mA (default 10). */
+  iHoldMa?: number;
+  /** On-state resistance in ohms (default 0.2). */
+  rOn?: number;
+};
+
+export type TvsDiodeNodeData = BaseNodeData & {
+  /** Breakdown / standoff clamp voltage in volts (default 5.6). */
+  vClamp?: number;
+  /** Bidirectional (true) or unidirectional (false). */
+  bidirectional?: boolean;
+};
+
+/* ── Digital ICs ─────────────────────────────────────────────────────── */
+
+export type CounterNodeData = BaseNodeData & {
+  /** Modulus / count limit (default 16 for 4-bit binary, 10 for decade). */
+  modulus?: number;
+  /** Supply / logic high voltage in volts (default 5). */
+  vdd?: number;
+  icFamily?: LogicIcFamily;
+};
+
+export type ShiftRegisterNodeData = BaseNodeData & {
+  /** Supply / logic high voltage in volts (default 5). */
+  vdd?: number;
+  icFamily?: LogicIcFamily;
+};
+
+export type BcdDecoderNodeData = BaseNodeData & {
+  /** Supply / logic high voltage in volts (default 5). */
+  vdd?: number;
+  icFamily?: LogicIcFamily;
+};
+
+export type SchmittNodeData = BaseNodeData & {
+  /** Rising input threshold in volts (default 3.0). */
+  vThresholdHigh?: number;
+  /** Falling input threshold in volts (default 1.5). */
+  vThresholdLow?: number;
+  /** Logic high output voltage in volts (default 5). */
+  vdd?: number;
+  icFamily?: LogicIcFamily;
+};
+
+export type JkFlipFlopNodeData = BaseNodeData & {
+  /** Supply / logic high voltage in volts (default 5). */
+  vdd?: number;
+  icFamily?: LogicIcFamily;
+};
+
+export type ClockSourceNodeData = BaseNodeData & {
+  /** Clock frequency in Hz (default 1000). */
+  frequency?: number;
+  /** Logic high voltage in volts (default 5). */
+  vHigh?: number;
+  /** Duty cycle 0–100% (default 50). */
+  dutyCycle?: number;
+  /** If true, acts as a manual static 0/1 logic toggle instead of a running clock. */
+  manualMode?: boolean;
+  /** Manual logic state when manualMode is true. */
+  logicHigh?: boolean;
+};
+
+/* ── Transducers & Sensors ───────────────────────────────────────────── */
+
+export type PiezoNodeData = BaseNodeData & {
+  /**
+   * 'passive': bidirectional Butterworth-Van Dyke resonant piezo disc (plays
+   * resonant Web Audio when driven AND generates voltage spikes when tapped/vibrated).
+   * 'active': built-in oscillator buzzer (plays resonant buzzer tone when DC-powered).
+   */
+  piezoMode?: 'passive' | 'active';
+  /** Resonant frequency in Hz (default 2700). */
+  resonantFreq?: number;
+  /** Static parallel capacitance in nF (default 20). */
+  capacitanceNf?: number;
+  /** Active buzzer minimum turn-on voltage in volts (default 2.5). */
+  vThreshold?: number;
+  /** Sensor excitation mode (passive piezo): 'none' | 'tap' | 'vibration'. */
+  sensorMode?: 'none' | 'tap' | 'vibration';
+  /** Mechanical tap/vibration peak open-circuit voltage in volts (default 3). */
+  tapVoltage?: number;
+  /** Tap trigger time in ms from start of simulation (default 10). */
+  tapTimeMs?: number;
+  /** Continuous vibration frequency in Hz when sensorMode === 'vibration' (default 200). */
+  vibrationFreq?: number;
+  /** Audio full-scale voltage (default 5). */
+  voltageScale?: number;
+  /** Mute audio output while keeping electrical simulation active. */
+  muted?: boolean;
+  /** Written by the simulation run: terminal voltage waveform (`t` in ms) for Web Audio playback. */
+  voltageData?: PwlPoint[];
+};
+
+export type ServoNodeData = BaseNodeData & {
+  /** Minimum pulse width in ms for 0° (default 1.0). */
+  minPulseMs?: number;
+  /** Maximum pulse width in ms for 180° (default 2.0). */
+  maxPulseMs?: number;
+  /** Written by the simulation run: decoded servo angle in degrees (0–180). */
+  servoAngleDeg?: number;
+};
+
+export type ThermistorNodeData = BaseNodeData & {
+  /** 'ntc' (default) or 'ptc'. */
+  thermistorType?: 'ntc' | 'ptc';
+  /** Nominal resistance at 25 °C in ohms (default 10000). */
+  r25?: number;
+  /** Beta parameter in Kelvin (default 3950). */
+  beta?: number;
+  /** Ambient temperature in °C (default 25). */
+  temperatureC?: number;
+};
+
+export type PhotodiodeNodeData = BaseNodeData & {
+  /** Incident light level 0–1 (default 0.5). */
+  lightLevel?: number;
+  /** Sensitivity in microamps at lightLevel = 1 (default 100). */
+  lightSensitivity?: number;
+  /** Dark leakage current in nA (default 10). */
+  darkCurrentNa?: number;
+};
+
+export type RgbLedNodeData = BaseNodeData & {
+  /** Common terminal polarity: 'cathode' (default) or 'anode'. */
+  common?: 'cathode' | 'anode';
+  /** Written by the simulation run: per-channel brightness 0–1. */
+  rBrightness?: number;
+  gBrightness?: number;
+  bBrightness?: number;
+};
+
 /**
  * Every field any part can carry, all optional.
  *
@@ -476,7 +721,29 @@ export type AnyNodeData = ResistorNodeData &
   CutoutNodeData &
   NetLabelNodeData &
   PowerRailNodeData &
-  ElectromechNodeData;
+  ElectromechNodeData &
+  LogicGateNodeData &
+  PllNodeData &
+  VcoNodeData &
+  ComparatorNodeData &
+  VoltageRegulatorNodeData &
+  AnalogSwitchNodeData &
+  RelayNodeData &
+  OptocouplerNodeData &
+  BridgeRectifierNodeData &
+  ThyristorNodeData &
+  TvsDiodeNodeData &
+  CounterNodeData &
+  ShiftRegisterNodeData &
+  BcdDecoderNodeData &
+  SchmittNodeData &
+  JkFlipFlopNodeData &
+  ClockSourceNodeData &
+  PiezoNodeData &
+  ServoNodeData &
+  ThermistorNodeData &
+  PhotodiodeNodeData &
+  RgbLedNodeData;
 
 /**
  * A node's `data` as React Flow hands it over, before its kind is known.

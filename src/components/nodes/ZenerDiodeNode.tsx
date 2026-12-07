@@ -9,8 +9,8 @@ import { useDesignator } from './designatorContext';
 export function ZenerDiodeProperties({ node, updateData }: NodePropertiesProps) {
   return (
     <div className="mb-3">
-      <label className="block text-xs font-medium text-gray-700 mb-1">Breakdown Voltage (V)</label>
-      <input type="text" value={(node.data.label as string) || '5.1V'} onChange={e => updateData('label', e.target.value)} className="w-full text-sm border border-gray-300 rounded px-2 py-1" />
+      <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Breakdown Voltage (V)</label>
+      <input type="text" value={(node.data.label as string) || '5.1V'} onChange={e => updateData('label', e.target.value)} className="w-full text-sm border border-gray-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 rounded px-2 py-1" />
       <div className="text-[10px] text-gray-400 mt-1">Common: 3.3V, 5.1V, 12V</div>
     </div>
   );

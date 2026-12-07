@@ -9,7 +9,7 @@ import { getNodeDimensions, getSchematicPath } from './edgeRouting';
 // placement decision as ordinary as it is for a resistor.
 export const ORIENTABLE_NODE_TYPES = [
   // Two-terminal passives and semiconductors.
-  'resistor', 'capacitor', 'inductor', 'diode', 'zener', 'led', 'switch', 'ldr',
+  'resistor', 'capacitor', 'inductor', 'diode', 'zener', 'tvs', 'led', 'photodiode', 'switch', 'ldr', 'thermistor', 'piezo', 'scr', 'triac',
   // Sources. These default to upright, unlike everything else here.
   'voltage', 'acvoltage', 'currentsource',
   // Instruments: the body stays upright, the leads move.
@@ -65,7 +65,7 @@ export const LEAD_PAIR_REMAP: Record<string, string> = {
 };
 
 const REVERSIBLE_TYPES = [
-  'resistor', 'capacitor', 'inductor', 'diode', 'zener', 'led', 'switch', 'ldr',
+  'resistor', 'capacitor', 'inductor', 'diode', 'zener', 'tvs', 'led', 'photodiode', 'switch', 'ldr', 'thermistor', 'piezo',
   'voltage', 'acvoltage', 'currentsource', 'jumper',
 ];
 
@@ -225,11 +225,68 @@ export function getHandlesForNode(node: Node): string[] {
   if (['and', 'or', 'nand', 'nor', 'xor'].includes(node.type as string)) {
     return ['in1', 'in2', 'out'];
   }
-  if (node.type === 'not') {
+  if (node.type === 'not' || node.type === 'schmitt_inv') {
     return ['in1', 'out'];
   }
-  if (node.type === 'led' || node.type === 'diode' || node.type === 'zener' || node.type === 'varactor') {
+  if (node.type === 'led' || node.type === 'diode' || node.type === 'zener' || node.type === 'varactor' || node.type === 'tvs' || node.type === 'photodiode') {
     return ['anode', 'cathode'];
+  }
+  if (node.type === 'piezo') {
+    return ['pos', 'neg'];
+  }
+  if (node.type === 'switch') {
+    return (node.data as RawNodeData | undefined)?.switchType === 'spdt' ? ['in', 'out', 'nc'] : ['in', 'out'];
+  }
+  if (node.type === 'pll') {
+    return ['ref', 'sig_in', 'vco_in', 'pc_out', 'vco_out', 'gnd'];
+  }
+  if (node.type === 'vco') {
+    return ['vctrl', 'out', 'gnd'];
+  }
+  if (node.type === 'comparator') {
+    return ['in_pos', 'in_neg', 'vcc', 'vee', 'out'];
+  }
+  if (node.type === 'vreg') {
+    return ['in', 'gnd', 'out'];
+  }
+  if (node.type === 'analog_switch') {
+    return ['in', 'out', 'ctrl', 'gnd'];
+  }
+  if (node.type === 'relay') {
+    return ['coil_pos', 'coil_neg', 'com', 'no', 'nc'];
+  }
+  if (node.type === 'optocoupler') {
+    return ['anode', 'cathode', 'collector', 'emitter'];
+  }
+  if (node.type === 'bridge_rect') {
+    return ['ac1', 'ac2', 'pos', 'neg'];
+  }
+  if (node.type === 'scr') {
+    return ['anode', 'cathode', 'gate'];
+  }
+  if (node.type === 'triac') {
+    return ['mt1', 'mt2', 'gate'];
+  }
+  if (node.type === 'counter') {
+    return ['clk', 'rst', 'q0', 'q1', 'q2', 'q3', 'rco'];
+  }
+  if (node.type === 'shift_reg') {
+    return ['ser', 'srclk', 'rclk', 'rst', 'q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7'];
+  }
+  if (node.type === 'bcd_decoder') {
+    return ['b0', 'b1', 'b2', 'b3', 'a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  }
+  if (node.type === 'jk_ff') {
+    return ['j', 'clk', 'k', 'clr', 'q', 'qbar'];
+  }
+  if (node.type === 'clock') {
+    return ['out', 'gnd'];
+  }
+  if (node.type === 'servo') {
+    return ['vcc', 'gnd', 'pwm'];
+  }
+  if (node.type === 'rgb_led') {
+    return ['r', 'g', 'b', 'common'];
   }
   if (node.type === 'scope') {
     return ['ch1', 'ch2', 'gnd'];
@@ -265,6 +322,194 @@ export function getHandleCoord(node: Node, handleId: string): { x: number; y: nu
   if (box && boxPin) {
     const at = pinBoxOffset(box, boxPin);
     return { x: x + at.x, y: y + at.y };
+  }
+
+  // Multi-terminal parts whose handle IDs include 'anode'/'cathode' or 'gnd'
+  // MUST be resolved BEFORE the global anode/cathode rewrite and BEFORE the
+  // generic gnd/in/out fallbacks.
+
+  // Optocoupler (64x48): anode/cathode on left, collector/emitter on right
+  if (node.type === 'optocoupler') {
+    if (handleId === 'anode') return { x, y: y + h * 0.25 };
+    if (handleId === 'cathode') return { x, y: y + h * 0.75 };
+    if (handleId === 'collector') return { x: x + w, y: y + h * 0.25 };
+    if (handleId === 'emitter') return { x: x + w, y: y + h * 0.75 };
+  }
+
+  // SCR & TRIAC (48x40 horizontal / 40x48 vertical)
+  if (node.type === 'scr' || node.type === 'triac') {
+    const firstId = node.type === 'scr' ? 'anode' : 'mt1';
+    const secondId = node.type === 'scr' ? 'cathode' : 'mt2';
+    if (handleId === firstId) {
+      return isVertical
+        ? { x: x + w * 0.5, y: isUp ? y + h : y }
+        : { x: isLeft ? x + w : x, y: y + h * 0.5 };
+    }
+    if (handleId === secondId) {
+      return isVertical
+        ? { x: x + w * 0.5, y: isUp ? y : y + h }
+        : { x: isLeft ? x : x + w, y: y + h * 0.5 };
+    }
+    if (handleId === 'gate') {
+      return isVertical
+        ? { x: x + w, y: y + h * 0.75 }
+        : { x: x + w * 0.75, y: y + h };
+    }
+  }
+
+  // SPDT Switch (48x48): COM (`in`) centered on entry side; `out` (NO) at 25%, `nc` at 75% on exit side
+  if (node.type === 'switch' && node.data?.switchType === 'spdt') {
+    if (handleId === 'in') {
+      return isVertical
+        ? { x: x + w * 0.5, y: isUp ? y + h : y }
+        : { x: isLeft ? x + w : x, y: y + h * 0.5 };
+    }
+    if (handleId === 'out') {
+      return isVertical
+        ? { x: x + w * 0.25, y: isUp ? y : y + h }
+        : { x: isLeft ? x : x + w, y: y + h * 0.25 };
+    }
+    if (handleId === 'nc') {
+      return isVertical
+        ? { x: x + w * 0.75, y: isUp ? y : y + h }
+        : { x: isLeft ? x : x + w, y: y + h * 0.75 };
+    }
+  }
+
+  // Piezo transducer (56x48 horizontal / 48x56 vertical): LeadHandles pos/neg
+  if (node.type === 'piezo') {
+    const atStart = handleId === 'pos';
+    if (isVertical) {
+      return { x: x + w / 2, y: (atStart !== isUp) ? y : y + h };
+    }
+    return { x: (atStart !== isLeft) ? x : x + w, y: y + h / 2 };
+  }
+
+  // Servo motor (104x72): VCC, GND, PWM stacked on the left edge
+  if (node.type === 'servo') {
+    if (handleId === 'vcc') return { x, y: y + 16 };
+    if (handleId === 'gnd') return { x, y: y + 36 };
+    if (handleId === 'pwm') return { x, y: y + 56 };
+  }
+
+  // RGB LED (76x72): R, G, B on left edge; common on bottom center
+  if (node.type === 'rgb_led') {
+    if (handleId === 'r') return { x, y: y + 16 };
+    if (handleId === 'g') return { x, y: y + 36 };
+    if (handleId === 'b') return { x, y: y + 56 };
+    if (handleId === 'common') return { x: x + w * 0.5, y: y + h };
+  }
+
+  // Clock source (88x64): out on right, gnd on bottom
+  if (node.type === 'clock') {
+    if (handleId === 'out') return { x: x + w, y: y + h * 0.5 };
+    if (handleId === 'gnd') return { x: x + w * 0.5, y: y + h };
+  }
+
+  // PLL CD4046 (112x108)
+  if (node.type === 'pll') {
+    if (handleId === 'ref') return { x, y: y + 44 };
+    if (handleId === 'sig_in') return { x, y: y + 60 };
+    if (handleId === 'vco_in') return { x, y: y + 76 };
+    if (handleId === 'pc_out') return { x: x + w, y: y + 48 };
+    if (handleId === 'vco_out') return { x: x + w, y: y + 72 };
+    if (handleId === 'gnd') return { x: x + w * 0.5, y: y + h };
+  }
+
+  // VCO (64x56)
+  if (node.type === 'vco') {
+    if (handleId === 'vctrl') return { x, y: y + h * 0.5 };
+    if (handleId === 'out') return { x: x + w, y: y + h * 0.5 };
+    if (handleId === 'gnd') return { x: x + w * 0.5, y: y + h };
+  }
+
+  // Comparator (80x80)
+  if (node.type === 'comparator') {
+    if (handleId === 'in_pos') return { x, y: y + h * 0.3 };
+    if (handleId === 'in_neg') return { x, y: y + h * 0.7 };
+    if (handleId === 'out') return { x: x + w, y: y + h * 0.5 };
+    if (handleId === 'vcc') return { x: x + w * 0.5, y };
+    if (handleId === 'vee') return { x: x + w * 0.5, y: y + h };
+  }
+
+  // Voltage Regulator (72x56)
+  if (node.type === 'vreg') {
+    if (handleId === 'in') return { x, y: y + h * 0.42 };
+    if (handleId === 'out') return { x: x + w, y: y + h * 0.42 };
+    if (handleId === 'gnd') return { x: x + w * 0.5, y: y + h };
+  }
+
+  // Analog Switch (64x56)
+  if (node.type === 'analog_switch') {
+    if (handleId === 'in') return { x, y: y + h * 0.42 };
+    if (handleId === 'out') return { x: x + w, y: y + h * 0.42 };
+    if (handleId === 'ctrl') return { x: x + w * 0.34, y: y + h };
+    if (handleId === 'gnd') return { x: x + w * 0.66, y: y + h };
+  }
+
+  // Relay (72x64)
+  if (node.type === 'relay') {
+    if (handleId === 'coil_pos') return { x, y: y + h * 0.25 };
+    if (handleId === 'coil_neg') return { x, y: y + h * 0.75 };
+    if (handleId === 'nc') return { x: x + w, y: y + h * 0.25 };
+    if (handleId === 'com') return { x: x + w, y: y + h * 0.5 };
+    if (handleId === 'no') return { x: x + w, y: y + h * 0.75 };
+  }
+
+  // Bridge Rectifier (64x48)
+  if (node.type === 'bridge_rect') {
+    if (handleId === 'ac1') return { x, y: y + h * 0.25 };
+    if (handleId === 'ac2') return { x, y: y + h * 0.75 };
+    if (handleId === 'pos') return { x: x + w, y: y + h * 0.25 };
+    if (handleId === 'neg') return { x: x + w, y: y + h * 0.75 };
+  }
+
+  // 4-Bit Counter (96x112)
+  if (node.type === 'counter') {
+    if (handleId === 'clk') return { x, y: y + 36 };
+    if (handleId === 'rst') return { x, y: y + 76 };
+    if (handleId === 'q0') return { x: x + w, y: y + 16 };
+    if (handleId === 'q1') return { x: x + w, y: y + 36 };
+    if (handleId === 'q2') return { x: x + w, y: y + 56 };
+    if (handleId === 'q3') return { x: x + w, y: y + 76 };
+    if (handleId === 'rco') return { x: x + w, y: y + 96 };
+  }
+
+  // 8-Bit Shift Register (104x144)
+  if (node.type === 'shift_reg') {
+    if (handleId === 'ser') return { x, y: y + 24 };
+    if (handleId === 'srclk') return { x, y: y + 56 };
+    if (handleId === 'rclk') return { x, y: y + 88 };
+    if (handleId === 'rst') return { x, y: y + 120 };
+    const qMatch = /^q([0-7])$/.exec(handleId);
+    if (qMatch) return { x: x + w, y: y + 16 + Number(qMatch[1]) * 16 };
+  }
+
+  // BCD to 7-Segment Decoder (96x128)
+  if (node.type === 'bcd_decoder') {
+    if (handleId === 'b0') return { x, y: y + 28 };
+    if (handleId === 'b1') return { x, y: y + 52 };
+    if (handleId === 'b2') return { x, y: y + 76 };
+    if (handleId === 'b3') return { x, y: y + 100 };
+    const segs = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const sIdx = segs.indexOf(handleId);
+    if (sIdx >= 0) return { x: x + w, y: y + 16 + sIdx * 16 };
+  }
+
+  // Schmitt Trigger Inverter (80x80)
+  if (node.type === 'schmitt_inv') {
+    if (handleId === 'in1') return { x, y: y + h * 0.5 };
+    if (handleId === 'out') return { x: x + w, y: y + h * 0.5 };
+  }
+
+  // JK Flip-Flop (88x104)
+  if (node.type === 'jk_ff') {
+    if (handleId === 'j') return { x, y: y + 16 };
+    if (handleId === 'clk') return { x, y: y + 40 };
+    if (handleId === 'k') return { x, y: y + 64 };
+    if (handleId === 'clr') return { x, y: y + 88 };
+    if (handleId === 'q') return { x: x + w, y: y + 32 };
+    if (handleId === 'qbar') return { x: x + w, y: y + 72 };
   }
 
   // Diode/LED pins are electrically named but sit where in/out sit; without
@@ -570,9 +815,105 @@ export const getHandlePosition = (node: Node, handleId: string): string => {
       if (handleId === 'wiper') return 'top';
     }
   }
-  if (['and', 'or', 'nand', 'nor', 'xor', 'not'].includes(node.type)) {
+  if (['and', 'or', 'nand', 'nor', 'xor', 'not', 'schmitt_inv'].includes(node.type as string)) {
     if (handleId === 'out') return 'right';
     return 'left';
+  }
+  if (node.type === 'comparator') {
+    if (handleId === 'vcc') return 'top';
+    if (handleId === 'vee') return 'bottom';
+    if (handleId === 'out') return 'right';
+    return 'left';
+  }
+  if (node.type === 'optocoupler') {
+    if (handleId === 'collector' || handleId === 'emitter') return 'right';
+    return 'left';
+  }
+  if (node.type === 'bridge_rect') {
+    if (handleId === 'pos' || handleId === 'neg') return 'right';
+    return 'left';
+  }
+  if (node.type === 'relay') {
+    if (handleId === 'nc' || handleId === 'com' || handleId === 'no') return 'right';
+    return 'left';
+  }
+  if (node.type === 'servo') {
+    return 'left';
+  }
+  if (node.type === 'rgb_led') {
+    if (handleId === 'common') return 'bottom';
+    return 'left';
+  }
+  if (node.type === 'clock') {
+    if (handleId === 'gnd') return 'bottom';
+    return 'right';
+  }
+  if (node.type === 'pll') {
+    if (handleId === 'gnd') return 'bottom';
+    if (handleId === 'pc_out' || handleId === 'vco_out') return 'right';
+    return 'left';
+  }
+  if (node.type === 'vco') {
+    if (handleId === 'gnd') return 'bottom';
+    if (handleId === 'out') return 'right';
+    return 'left';
+  }
+  if (node.type === 'vreg') {
+    if (handleId === 'gnd') return 'bottom';
+    if (handleId === 'out') return 'right';
+    return 'left';
+  }
+  if (node.type === 'analog_switch') {
+    if (handleId === 'ctrl' || handleId === 'gnd') return 'bottom';
+    if (handleId === 'out') return 'right';
+    return 'left';
+  }
+  if (node.type === 'counter') {
+    if (handleId === 'clk' || handleId === 'rst') return 'left';
+    return 'right';
+  }
+  if (node.type === 'shift_reg') {
+    if (handleId === 'ser' || handleId === 'srclk' || handleId === 'rclk' || handleId === 'rst') return 'left';
+    return 'right';
+  }
+  if (node.type === 'bcd_decoder') {
+    if (handleId === 'b0' || handleId === 'b1' || handleId === 'b2' || handleId === 'b3') return 'left';
+    return 'right';
+  }
+  if (node.type === 'jk_ff') {
+    if (handleId === 'q' || handleId === 'qbar') return 'right';
+    return 'left';
+  }
+  if (node.type === 'scr' || node.type === 'triac') {
+    const o = node.data?.orientation || 'horizontal';
+    const isLeft = o === 'left';
+    const isUp = o === 'up';
+    const isVertical = o === 'vertical' || isUp;
+    const firstId = node.type === 'scr' ? 'anode' : 'mt1';
+    if (handleId === 'gate') return isVertical ? 'right' : 'bottom';
+    if (handleId === firstId) {
+      return isVertical ? (isUp ? 'bottom' : 'top') : (isLeft ? 'right' : 'left');
+    }
+    return isVertical ? (isUp ? 'top' : 'bottom') : (isLeft ? 'left' : 'right');
+  }
+  if (node.type === 'piezo') {
+    const o = node.data?.orientation || 'horizontal';
+    const isLeft = o === 'left';
+    const isUp = o === 'up';
+    const isVertical = o === 'vertical' || isUp;
+    const atStart = handleId === 'pos';
+    if (isVertical) return (atStart !== isUp) ? 'top' : 'bottom';
+    return (atStart !== isLeft) ? 'left' : 'right';
+  }
+  if (node.type === 'switch' && node.data?.switchType === 'spdt') {
+    const o = node.data?.orientation || 'horizontal';
+    const isLeft = o === 'left';
+    const isUp = o === 'up';
+    const isVertical = o === 'vertical' || isUp;
+    if (handleId === 'in') {
+      return isVertical ? (isUp ? 'bottom' : 'top') : (isLeft ? 'right' : 'left');
+    }
+    return isVertical ? (isUp ? 'top' : 'bottom') : (isLeft ? 'left' : 'right');
   }
   if (node.type === 'dff') {
     if (handleId === 'q' || handleId === 'qbar') return 'right';

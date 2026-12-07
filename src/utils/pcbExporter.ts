@@ -23,7 +23,15 @@ import {
   type ComponentFootprint,
   type PadSpec,
 } from './pcbFootprints';
-import { extractNets, isPhysicalNode, resolveHandleToPin, type PcbNet } from './pcbNets';
+import { extractNets, isPhysicalNode, resolveHandleToPin, type PcbNet, type PortRef } from './pcbNets';
+import {
+  getLogicIcSpec,
+  isLogicGateType,
+  normalizeLogicIcFamily,
+  packLogicGates,
+  resolveLogicHandlePin,
+  resolveLogicPowerNets,
+} from './logicIcPackages';
 import { getEffectiveMcuConfig } from './mcuConfig';
 import { assignDesignators } from './nodeNaming';
 import { minPadGapMm, PCB_TOOL_PRESETS } from './pcbTooling';
@@ -521,19 +529,40 @@ export function calculateSuggestedBoardSize(
   const gap = Math.max(3.5, traceWidth + clearance * 5);
   const edge = Math.max(7.0, profileToolDia + 4.5);
 
-  const inputs = physicalNodes.map(node => {
-    const data = (node.data ?? {}) as {
-      orientation?: string;
-      packageId?: string;
-      pins?: number;
-    };
-    const orientation = data.orientation;
+  const { packedIcs, nodeToUnit } = packLogicGates(physicalNodes, undefined, nodes);
+
+  const nonLogicInputs = physicalNodes
+    .filter(node => !nodeToUnit.has(node.id))
+    .map(node => {
+      const data = (node.data ?? {}) as {
+        orientation?: string;
+        packageId?: string;
+        pins?: number;
+      };
+      const orientation = data.orientation;
+      const rotationDeg: 0 | 90 = orientation === 'vertical' || orientation === 'up' ? 90 : 0;
+      const footprint = resolveFootprint(data.packageId, node.type, data.pins || 2, node.data);
+      const widthMm = rotationDeg === 90 ? footprint.heightMm : footprint.widthMm;
+      const heightMm = rotationDeg === 90 ? footprint.widthMm : footprint.heightMm;
+      return { widthMm, heightMm };
+    });
+
+  const logicInputs = packedIcs.map(ic => {
+    const primaryData = (ic.units[0]?.node.data ?? {}) as { orientation?: string };
+    const orientation = primaryData.orientation;
     const rotationDeg: 0 | 90 = orientation === 'vertical' || orientation === 'up' ? 90 : 0;
-    const footprint = resolveFootprint(data.packageId, node.type, data.pins || 2, node.data);
+    const footprint = resolveFootprint(
+      ic.packageId,
+      ic.gateType,
+      ic.packageId.toUpperCase() === 'SOT-23-5' ? 5 : 14,
+      ic.units[0]?.node.data
+    );
     const widthMm = rotationDeg === 90 ? footprint.heightMm : footprint.widthMm;
     const heightMm = rotationDeg === 90 ? footprint.widthMm : footprint.heightMm;
     return { widthMm, heightMm };
   });
+
+  const inputs = [...nonLogicInputs, ...logicInputs];
 
   const need = inputs.reduce((s, c) => s + (c.widthMm + gap) * (c.heightMm + gap), 0) * 1.7;
   const side = Math.sqrt(Math.max(need, 1));
@@ -561,6 +590,10 @@ export interface PlacedComponent {
   widthMm: number;           // Courtyard after rotation
   heightMm: number;
   data?: RawNodeData;
+  /** Physical IC part number for packed/standard logic ICs (e.g. '74HC00', 'CD4011', '74LVC1G00'). */
+  partNumber?: string;
+  /** Schematic logic gate nodes packed into this physical IC package (e.g. U1A–U1D). */
+  packedUnits?: Array<{ nodeId: string; unitDesignator: string; unitIndex: number }>;
 }
 
 export interface PlacedPad {
@@ -917,6 +950,8 @@ interface PlacementInput {
   widthMm: number;
   heightMm: number;
   data?: RawNodeData;
+  partNumber?: string;
+  packedUnits?: Array<{ nodeId: string; unitDesignator: string; unitIndex: number }>;
 }
 
 /**
@@ -1083,6 +1118,8 @@ function placeComponents(
     widthMm: c.widthMm,
     heightMm: c.heightMm,
     data: c.data,
+    ...(c.partNumber ? { partNumber: c.partNumber } : {}),
+    ...(c.packedUnits ? { packedUnits: c.packedUnits } : {}),
   }));
 
   // A fixed board that cannot physically hold the parts is worth saying plainly,
@@ -1570,16 +1607,75 @@ export interface LayoutProgress extends RouteProgress {
 }
 
 /**
- * One placement input per physical node: footprint, size and orientation.
- *
- * `allNodes` is the whole schematic rather than only what gets placed, because
- * a designator is numbered across the drawing: R3 is R3 relative to every other
- * resistor, placed or not, and the board has to call a part what the schematic
- * calls it or matching a footprint back to the symbol is guesswork.
+ * Packs compatible logic gates into physical IC packages, builds placement
+ * inputs for all physical parts, remaps logic gate net ports to their exact
+ * per-unit IC pins, and automatically wires VCC/GND (plus active control
+ * tie-off pins such as /CLR, /PRE on 74HC74) when supply nets exist.
  */
-function placementInputs(physicalNodes: Node[], allNodes: Node[] = physicalNodes): PlacementInput[] {
+function prepareBoardInputsAndNets(
+  physicalNodes: Node[],
+  allNodes: Node[],
+  rawNets: PcbNet[]
+): { inputs: PlacementInput[]; nets: PcbNet[] } {
   const designators = assignDesignators(allNodes);
-  return physicalNodes.map((node, idx) => {
+  const { packedIcs, nodeToUnit } = packLogicGates(physicalNodes, undefined, allNodes);
+
+  const inputs: PlacementInput[] = [];
+  const emittedIcIds = new Set<string>();
+  const footprintByCompId = new Map<string, ComponentFootprint>();
+
+  // Preserve relative order of appearance from `physicalNodes`: emit each
+  // packed IC at the position of its first member gate.
+  for (let idx = 0; idx < physicalNodes.length; idx++) {
+    const node = physicalNodes[idx];
+    const packed = nodeToUnit.get(node.id);
+    if (packed) {
+      const { ic } = packed;
+      if (emittedIcIds.has(ic.id)) continue;
+      emittedIcIds.add(ic.id);
+
+      const primary = ic.units[0].node;
+      const primaryData = (primary.data ?? {}) as {
+        orientation?: string;
+        label?: string;
+        name?: string;
+      };
+      const orientation = primaryData.orientation;
+      const rotationDeg: Rotation =
+        orientation === 'vertical' || orientation === 'up' ? 90 : 0;
+      const footprint = resolveFootprint(
+        ic.packageId,
+        ic.gateType,
+        ic.packageId.toUpperCase() === 'SOT-23-5' ? 5 : 14,
+        primary.data
+      );
+      footprintByCompId.set(ic.id, footprint);
+
+      const avgX =
+        ic.units.reduce((sum, u) => sum + (u.node.position?.x ?? 0), 0) / ic.units.length;
+      const avgY =
+        ic.units.reduce((sum, u) => sum + (u.node.position?.y ?? 0), 0) / ic.units.length;
+
+      inputs.push({
+        id: ic.id,
+        name: ic.designator || primaryData.name || primaryData.label || ic.id,
+        type: ic.gateType,
+        schematicX: avgX,
+        schematicY: avgY,
+        rotationDeg,
+        footprint,
+        ...turnedSize(footprint, rotationDeg),
+        data: { ...(primary.data ?? {}), icFamily: ic.family },
+        partNumber: ic.partNumber,
+        packedUnits: ic.units.map(u => ({
+          nodeId: u.nodeId,
+          unitDesignator: u.unitDesignator,
+          unitIndex: u.unitIndex,
+        })),
+      });
+      continue;
+    }
+
     const data = (node.data ?? {}) as {
       orientation?: string;
       packageId?: string;
@@ -1591,7 +1687,8 @@ function placementInputs(physicalNodes: Node[], allNodes: Node[] = physicalNodes
     const rotationDeg: Rotation =
       orientation === 'vertical' || orientation === 'up' ? 90 : 0;
     const footprint = resolveFootprint(data.packageId, node.type, data.pins || 2, node.data);
-    return {
+    footprintByCompId.set(node.id || `comp_${idx}`, footprint);
+    inputs.push({
       id: node.id || `comp_${idx}`,
       name: designators[node.id] || data.name || data.label || node.id || `C${idx + 1}`,
       type: node.type || 'unknown',
@@ -1601,8 +1698,90 @@ function placementInputs(physicalNodes: Node[], allNodes: Node[] = physicalNodes
       footprint,
       ...turnedSize(footprint, rotationDeg),
       data: node.data,
-    };
+    });
+  }
+
+  // Fast path: no logic ICs in the circuit — leave nets completely untouched.
+  if (packedIcs.length === 0) {
+    return { inputs, nets: rawNets };
+  }
+
+  // Remap logic gate ports onto their packed IC's physical pin numbers.
+  const claimedPortKeys = new Set<string>();
+  const remappedNets: PcbNet[] = rawNets.map(net => {
+    const seen = new Set<string>();
+    const ports: PortRef[] = [];
+    for (const port of net.ports) {
+      const packed = nodeToUnit.get(port.nodeId);
+      let mappedPort = port;
+      if (packed) {
+        const { ic, unit } = packed;
+        const pinNum = resolveLogicHandlePin(
+          ic.gateType,
+          port.handleId,
+          ic.family,
+          unit.unitIndex,
+          ic.packageId
+        );
+        const targetHandle = pinNum ?? port.handleId;
+        mappedPort = {
+          nodeId: ic.id,
+          handleId: targetHandle,
+          key: `${ic.id}-${targetHandle}`,
+        };
+      }
+      if (!seen.has(mappedPort.key)) {
+        seen.add(mappedPort.key);
+        claimedPortKeys.add(mappedPort.key);
+        ports.push(mappedPort);
+      }
+    }
+    return { ...net, ports };
   });
+
+  const netById = new Map<string, PcbNet>(remappedNets.map(n => [n.id, n]));
+
+  const attachPinToNet = (icId: string, pinNumber: string, netId: string, fp: ComponentFootprint) => {
+    const hasPad = fp.pads.some(p => String(p.pinNumber) === pinNumber);
+    if (!hasPad) return;
+    const key = `${icId}-${pinNumber}`;
+    if (claimedPortKeys.has(key)) return;
+    const net = netById.get(netId);
+    if (!net) return;
+    claimedPortKeys.add(key);
+    net.ports.push({ nodeId: icId, handleId: pinNumber, key });
+  };
+
+  // Automatically wire VCC, GND, and active control tie-off pins for each logic IC.
+  for (const ic of packedIcs) {
+    const fp = footprintByCompId.get(ic.id);
+    if (!fp) continue;
+    const { gndNetId, vccNetId } = resolveLogicPowerNets(allNodes, remappedNets, {
+      vccNet: ic.vccNet,
+      gndNet: ic.gndNet,
+    });
+
+    if (gndNetId) {
+      attachPinToNet(ic.id, ic.spec.gndPin, gndNetId, fp);
+      for (const unit of ic.units) {
+        for (const tiePin of unit.pinout.tieToGnd ?? []) {
+          attachPinToNet(ic.id, tiePin, gndNetId, fp);
+        }
+      }
+    }
+    if (vccNetId) {
+      attachPinToNet(ic.id, ic.spec.vccPin, vccNetId, fp);
+      for (const unit of ic.units) {
+        for (const tiePin of unit.pinout.tieToVcc ?? []) {
+          attachPinToNet(ic.id, tiePin, vccNetId, fp);
+        }
+      }
+    }
+  }
+
+  // Drop any candidate non-ground net that still has fewer than 2 physical pins.
+  const finalNets = remappedNets.filter(n => n.isGround || n.ports.length >= 2);
+  return { inputs, nets: finalNets };
 }
 
 /**
@@ -1627,9 +1806,10 @@ export function layoutArrangement(
   unrouted: number;
 } {
   const options: PcbOptions = { ...DEFAULT_PCB_OPTIONS, ...userOptions };
-  const physicalNodes = (circuitNodes || []).filter(n => isPhysicalNode(n));
-  const { nets } = extractNets(circuitNodes || [], circuitEdges || []);
-  const inputs = placementInputs(physicalNodes, circuitNodes || []);
+  const allNodes = circuitNodes || [];
+  const physicalNodes = allNodes.filter(n => isPhysicalNode(n));
+  const { nets: rawNets } = extractNets(allNodes, circuitEdges || []);
+  const { inputs, nets } = prepareBoardInputsAndNets(physicalNodes, allNodes, rawNets);
   // The tightest spread whose courtyards do not collide, as the search does.
   let attempt: LayoutAttempt | null = null;
   for (const spread of [1, 1.4, 1.8]) {
@@ -1875,11 +2055,11 @@ export function generatePcbLayout(
     return emptyResult(options, 'No placeable components in this circuit.');
   }
 
-  // 1. Nets -------------------------------------------------------------
-  const { nets, warnings: netWarnings } = extractNets(nodes, edges);
+  // 1. Nets & multi-gate logic IC packing --------------------------------
+  const { nets: rawNets, warnings: netWarnings } = extractNets(nodes, edges);
   warnings.push(...netWarnings);
 
-  const inputs = placementInputs(physicalNodes, nodes);
+  const { inputs, nets } = prepareBoardInputsAndNets(physicalNodes, nodes, rawNets);
 
   // 2-4. Place and route. An unroutable net is usually a space problem, so
   // retry on a progressively larger board and keep the best attempt.
@@ -3076,21 +3256,23 @@ function finishLayout(
     }
   }
 
-  // Warn when DIP-14 logic ICs (74xx/40xx) have no power/ground nets wired to pins 14/7.
-  const LOGIC_DIP14_TYPES = new Set(['dff', 'and', 'or', 'nand', 'nor', 'xor', 'not']);
+  // Warn when logic ICs have no power/ground nets resolved for their supply pins.
   const unpoweredLogicIcs: string[] = [];
   for (const comp of result.components) {
-    if (!LOGIC_DIP14_TYPES.has(comp.type) || !comp.footprint.packageId.startsWith('DIP-14')) continue;
+    if (!isLogicGateType(comp.type)) continue;
+    const family = normalizeLogicIcFamily(comp.data?.icFamily);
+    const spec = getLogicIcSpec(comp.type, family, comp.footprint.packageId);
+    if (!spec) continue;
     const compPads = result.pads.filter(p => p.componentId === comp.id);
-    const pin7 = compPads.find(p => String(p.pinNumber) === '7');
-    const pin14 = compPads.find(p => String(p.pinNumber) === '14');
-    if ((pin7 && !pin7.netId) || (pin14 && !pin14.netId)) {
-      unpoweredLogicIcs.push(comp.name);
+    const gndPad = compPads.find(p => String(p.pinNumber) === spec.gndPin);
+    const vccPad = compPads.find(p => String(p.pinNumber) === spec.vccPin);
+    if ((gndPad && !gndPad.netId) || (vccPad && !vccPad.netId)) {
+      unpoweredLogicIcs.push(`${comp.name} (${comp.footprint.packageId}: pin ${spec.vccPin} VCC, pin ${spec.gndPin} GND)`);
     }
   }
   if (unpoweredLogicIcs.length > 0) {
     result.warnings.push(
-      `Logic IC(s) ${unpoweredLogicIcs.join(', ')} use DIP-14 footprints with unconnected power/ground pins (pin 14 VCC, pin 7 GND). Wire VCC and GND rails to the IC supply pins before fabricating.`
+      `Logic IC(s) ${unpoweredLogicIcs.join(', ')} have unconnected power/ground pins. Add a VCC power rail or DC voltage source and GND to wire supply pins before fabricating.`
     );
   }
 

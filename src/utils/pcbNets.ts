@@ -17,6 +17,15 @@ import type { ComponentFootprint } from './pcbFootprints';
 import { getEffectiveMcuConfig, MCU_PRESETS } from './mcuConfig';
 import { isVirtualPortKey, netKey, netNameFromVirtualPort } from './netNaming';
 import type { RawNodeData } from '../types/nodes';
+import {
+  isLogicGateType,
+  isPositiveSupplyRailName,
+  normalizeLogicIcFamily,
+  resolveLogicHandlePin,
+  resolveLogicPowerNets,
+} from './logicIcPackages';
+
+export { resolveLogicPowerNets };
 
 /** What a schematic symbol becomes on the physical board. */
 export type NodeRole =
@@ -38,6 +47,7 @@ const CONNECTOR_TYPES = new Set([
   'acvoltage',
   'signalgen',
   'currentsource',
+  'clock',
   'mcu',
   'heltec_v4',
 ]);
@@ -178,6 +188,21 @@ export function extractNets(nodes: Node[], edges: Edge[]): NetExtractionResult {
   };
   usedIds.add('GND');
 
+  const hasPhysicalLogicIc = nodes.some(n => isPhysicalNode(n) && isLogicGateType(n.type));
+  const explicitLogicSupplyNames = new Set<string>();
+  if (hasPhysicalLogicIc) {
+    for (const n of nodes) {
+      if (!isPhysicalNode(n) || !isLogicGateType(n.type)) continue;
+      const d = (n.data ?? {}) as { vccNet?: string; gndNet?: string };
+      if (typeof d.vccNet === 'string' && d.vccNet.trim()) {
+        explicitLogicSupplyNames.add(d.vccNet.trim().toUpperCase());
+      }
+      if (typeof d.gndNet === 'string' && d.gndNet.trim()) {
+        explicitLogicSupplyNames.add(d.gndNet.trim().toUpperCase());
+      }
+    }
+  }
+
   for (const group of rawGroups) {
     const ports: PortRef[] = [];
     for (const key of group.keys) {
@@ -199,11 +224,23 @@ export function extractNets(nodes: Node[], edges: Edge[]): NetExtractionResult {
     const id = isGround ? 'GND' : uniqueNetId(name ? netKey(name) : `N${++netCounter}`);
 
     if (ports.length === 1 && !isGround) {
-      // A single physical pin with nothing else on the net: nothing to route.
-      warnings.push(
-        `Net ${id} touches only one component pin (${ports[0].key}) — no copper needed.`
-      );
-      continue;
+      // Keep single-pin power rails or DC voltage source positive terminals when
+      // the circuit contains logic ICs whose implicit VCC/GND pins will attach to them.
+      const solePort = ports[0];
+      const soleNode = nodeById.get(solePort.nodeId);
+      const isCandidateLogicSupply =
+        hasPhysicalLogicIc &&
+        (isPositiveSupplyRailName(name) ||
+          explicitLogicSupplyNames.has(name.trim().toUpperCase()) ||
+          ((soleNode?.type || '').toLowerCase() === 'voltage' &&
+            solePort.handleId.toLowerCase() === 'pos'));
+      if (!isCandidateLogicSupply) {
+        // A single physical pin with nothing else on the net: nothing to route.
+        warnings.push(
+          `Net ${id} touches only one component pin (${ports[0].key}) — no copper needed.`
+        );
+        continue;
+      }
     }
 
     const net: PcbNet = { id, name: name || id, isGround, ports };
@@ -234,7 +271,7 @@ const HANDLE_ORDER: Record<string, string[]> = {
   capacitor: ['in', 'out'],
   inductor: ['in', 'out'],
   ldr: ['in', 'out'],
-  switch: ['in', 'out'],
+  switch: ['in', 'out', 'nc'],
   diode: ['anode', 'cathode'],
   zener: ['anode', 'cathode'],
   led: ['anode', 'cathode'],
@@ -255,6 +292,7 @@ const HANDLE_ORDER: Record<string, string[]> = {
   nor: ['in1', 'in2', 'out'],
   xor: ['in1', 'in2', 'out'],
   not: ['in1', 'out'],
+  schmitt_inv: ['in1', 'out'],
   // TO-92, flat face towards viewer: 1 = Emitter, 2 = Base, 3 = Collector.
   npn: ['e', 'b', 'c'],
   pnp: ['e', 'b', 'c'],
@@ -281,6 +319,31 @@ const HANDLE_ORDER: Record<string, string[]> = {
   fuse: ['in', 'out'],
   meshsignal: ['out', 'gnd'],
   hbridge: ['vm', 'gnd', 'in1', 'in2', 'out1', 'out2'],
+  // RF, Timing & Analog/Mixed-Signal ICs
+  pll: ['ref', 'sig_in', 'vco_in', 'pc_out', 'vco_out', 'gnd'],
+  vco: ['vctrl', 'out', 'gnd'],
+  comparator: ['in_pos', 'in_neg', 'out', 'vcc', 'vee'],
+  vreg: ['in', 'gnd', 'out'],
+  analog_switch: ['in', 'out', 'ctrl', 'gnd'],
+  // Power, Switching & Isolation
+  relay: ['coil_pos', 'coil_neg', 'com', 'no', 'nc'],
+  optocoupler: ['anode', 'cathode', 'emitter', 'collector'],
+  bridge_rect: ['ac1', 'ac2', 'pos', 'neg'],
+  scr: ['cathode', 'anode', 'gate'],
+  triac: ['mt1', 'mt2', 'gate'],
+  tvs: ['anode', 'cathode'],
+  // Digital ICs (DIP-16: pins 1..8 left top->bottom, pins 9..16 right bottom->top)
+  counter: ['clk', 'rst', '_nc3', '_nc4', '_nc5', '_nc6', '_nc7', '_nc8', '_nc9', 'rco', 'q3', 'q2', 'q1', 'q0'],
+  shift_reg: ['ser', 'srclk', 'rclk', 'rst', '_nc5', '_nc6', '_nc7', '_nc8', 'q7', 'q6', 'q5', 'q4', 'q3', 'q2', 'q1', 'q0'],
+  bcd_decoder: ['b0', 'b1', 'b2', 'b3', '_nc5', '_nc6', '_nc7', '_nc8', 'g', 'f', 'e', 'd', 'c', 'b', 'a'],
+  jk_ff: ['j', 'clk', 'k', 'clr', 'q', 'qbar'],
+  clock: ['out', 'gnd'],
+  // Transducers & Sensors
+  piezo: ['pos', 'neg'],
+  servo: ['vcc', 'gnd', 'pwm'],
+  thermistor: ['in', 'out'],
+  photodiode: ['anode', 'cathode'],
+  rgb_led: ['r', 'common', 'g', 'b'],
 };
 
 function buildHeltecV4PinOverride(): Record<string, string> {
@@ -354,6 +417,60 @@ const HANDLE_PIN_OVERRIDE: Record<string, Record<string, string>> = {
     in: '1',
     out: '3',
   },
+  // LM393 dual comparator in DIP-8 (Channel A: 1=OUT, 2=IN-, 3=IN+, 4=VEE/GND, 8=VCC).
+  comparator: {
+    out: '1',
+    in_neg: '2',
+    in_pos: '3',
+    vee: '4',
+    vcc: '8',
+  },
+  // Optocoupler in DIP-8 across isolation barrier (1=A, 2=K, 5=E, 6=C).
+  optocoupler: {
+    anode: '1',
+    cathode: '2',
+    emitter: '5',
+    collector: '6',
+  },
+  // 74HC595 8-bit SIPO shift register in DIP-16.
+  shift_reg: {
+    q1: '1',
+    q2: '2',
+    q3: '3',
+    q4: '4',
+    q5: '5',
+    q6: '6',
+    q7: '7',
+    rst: '10',
+    srclk: '11',
+    rclk: '12',
+    ser: '14',
+    q0: '15',
+  },
+  // 74HC161 4-bit synchronous binary counter in DIP-16.
+  counter: {
+    rst: '1',
+    clk: '2',
+    q3: '11',
+    q2: '12',
+    q1: '13',
+    q0: '14',
+    rco: '15',
+  },
+  // CD4511 BCD-to-7-segment latch/decoder/driver in DIP-16.
+  bcd_decoder: {
+    b1: '1',
+    b2: '2',
+    b3: '6',
+    b0: '7',
+    e: '9',
+    d: '10',
+    c: '11',
+    b: '12',
+    a: '13',
+    g: '14',
+    f: '15',
+  },
   // Heltec WiFi LoRa 32 V4 (all 36 pins from MCU_PRESETS.heltec_v4)
   heltec_v4: buildHeltecV4PinOverride(),
 };
@@ -382,6 +499,29 @@ export function resolveHandleToPin(
   const type = (nodeType || '').toLowerCase();
   const handle = (handleId || '').trim();
 
+  // 0. Family-aware logic IC pinout mapping (74HC / CD4000 / 74LVC1G).
+  if (isLogicGateType(type)) {
+    const declaredFamily =
+      typeof customNodeData?.icFamily === 'string'
+        ? normalizeLogicIcFamily(customNodeData.icFamily)
+        : undefined;
+    const unitIndex =
+      typeof (customNodeData as Record<string, unknown> | undefined)?.__logicUnitIndex === 'number'
+        ? ((customNodeData as Record<string, unknown>).__logicUnitIndex as number)
+        : 0;
+    const logicPin = resolveLogicHandlePin(
+      type,
+      handle,
+      declaredFamily,
+      unitIndex,
+      footprint.packageId
+    );
+    if (logicPin !== undefined) {
+      const idx = pads.findIndex(p => String(p.pinNumber) === logicPin);
+      if (idx >= 0) return { pinNumber: pads[idx].pinNumber, padIndex: idx };
+    }
+  }
+
   // 1. Explicit override table (only when the footprint actually contains the
   //    table's pin range; e.g. an 8-pin header on a heltec_v4 falls through to
   //    HANDLE_ORDER instead of mixing override and positional pad indices).
@@ -403,9 +543,21 @@ export function resolveHandleToPin(
       : mosModel === 'bs170' ? { d: '1', g: '2', s: '3' }
         : mosModel === 'bss84' ? { g: '1', s: '2', d: '3' }
           : undefined;
+  const regModel = type === 'vreg' && typeof customNodeData?.regModel === 'string'
+    ? customNodeData.regModel.trim().toLowerCase()
+    : '';
+  // LM317 (TO-220) and AMS1117-3.3 (SOT-223) use pin 1=ADJ/GND, 2=OUT, 3=IN
+  // (unlike 78xx TO-220 which is 1=IN, 2=GND, 3=OUT).
+  const vregPinOverride: Record<string, string> | undefined =
+    (regModel === 'lm317' || regModel === 'ams1117_3v3')
+      ? { gnd: '1', out: '2', in: '3' }
+      : undefined;
+  const isSpdtSwitch = type === 'switch' && customNodeData?.switchType === 'spdt';
   const overrideTable = (type === 'opamp' && DUAL_OPAMP_MODELS.has(opampModel))
     ? { out: '1', in_inv: '2', in_non: '3', vee: '4', vcc: '8' }
-    : mosPinOverride ?? HANDLE_PIN_OVERRIDE[type];
+    : isSpdtSwitch
+      ? undefined
+      : vregPinOverride ?? mosPinOverride ?? HANDLE_PIN_OVERRIDE[type];
   if (overrideTable) {
     const maxPin = Math.max(
       0,

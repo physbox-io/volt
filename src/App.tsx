@@ -13,6 +13,7 @@ import {
 import '@xyflow/react/dist/style.css';
 
 import { generateSpiceNetlist } from './utils/spice';
+import { decodeServoAngle } from './utils/netlist/parts/servo';
 import { readEndState } from './utils/simState';
 import { parseEngValue } from './utils/engValue';
 import { getEffectiveMcuConfig } from './utils/mcuConfig';
@@ -97,6 +98,14 @@ const NETLIST_FIELDS = [
   'freqDevHz', 'noiseFloorDbmHz', 'noiseEnabled', 'pathLossDb', 'sourceImpedanceOhm',
   'antennaType', 'antennaFreqHz', 'symbolRateHz', 'constellation', 'conversionLossDb',
   'z0', 'td', 'tdNs', 'minCapacitance', 'maxCapacitance', 'dcr', 'ic', 'model',
+  'pdMode', 'fMin', 'fMax', 'divideN', 'vdd', 'fCenter', 'kvco', 'vcoWaveform', 'dcOffset',
+  'outputStage', 'hysteresisMv', 'vHigh', 'regModel', 'vOut', 'vDropout', 'iLimit',
+  'rOn', 'rOff', 'vThreshold', 'coilR', 'vPullIn', 'vDropOut', 'contactR', 'ctr', 'vLed',
+  'vGateTrigger', 'iHoldMa', 'vClamp', 'bidirectional', 'modulus', 'vThresholdHigh',
+  'vThresholdLow', 'manualMode', 'logicHigh', 'piezoMode', 'resonantFreq', 'capacitanceNf',
+  'sensorMode', 'tapVoltage', 'tapTimeMs', 'vibrationFreq', 'minPulseMs', 'maxPulseMs',
+  'thermistorType', 'r25', 'beta', 'temperatureC', 'darkCurrentNa', 'common', 'switchType',
+  'polarized',
 ] as const;
 
 function fingerprintPwl(pts: unknown[]): string {
@@ -450,8 +459,11 @@ export default function App() {
       if (n.type === 'led') {
         return { ...n, data: { ...n.data, brightness: 0, current_array: undefined, time_points: undefined } };
       }
-      if (n.type === 'speaker' || n.type === 'scope') {
+      if (n.type === 'speaker' || n.type === 'piezo' || n.type === 'scope') {
         return { ...n, data: { ...n.data, voltageData: undefined } };
+      }
+      if (n.type === 'rgb_led') {
+        return { ...n, data: { ...n.data, rBrightness: 0, gBrightness: 0, bBrightness: 0 } };
       }
       if (n.type === 'heltec_v4') {
         return { ...n, data: { ...n.data, isConnected: false } };
@@ -853,7 +865,7 @@ export default function App() {
           });
           newNode.data = { ...newNode.data, current_array: curArr, time_points: v1G.timestamps_ms };
         } else if (n.type === 'zener' && v1G && v2G) {
-          const rawVz = Number(n.data.zenerVoltage);
+          const rawVz = Number(n.data.zenerVoltage ?? n.data.v_breakdown);
           const vz = (Number.isFinite(rawVz) && rawVz > 0 ? rawVz : parseEngValue(String(n.data.label || '5.1V'))) || 5.1;
           const curArr = v1G.voltage_levels.map((v, i) => {
             const dv = v - (v2G.voltage_levels[i] || 0);
@@ -988,6 +1000,56 @@ export default function App() {
           let vd: PwlPoint[] = [];
           if (graph) vd = graph.timestamps_ms.map((t, i) => ({ t, v: graph.voltage_levels[i] - (gnd ? gnd.voltage_levels[i] : 0) }));
           newNode.data = { ...newNode.data, voltageData: vd };
+        } else if (n.type === 'piezo') {
+          const pos = findGraph(portToNet[`${n.id}-pos`]);
+          const neg = findGraph(portToNet[`${n.id}-neg`]);
+          const base = pos ?? neg;
+          let vd: PwlPoint[] = [];
+          if (base) {
+            vd = base.timestamps_ms.map((t, i) => ({
+              t,
+              v: (pos ? pos.voltage_levels[i] : 0) - (neg ? neg.voltage_levels[i] : 0),
+            }));
+          }
+          newNode.data = { ...newNode.data, voltageData: vd };
+        } else if (n.type === 'servo') {
+          const pwm = findGraph(portToNet[`${n.id}-pwm`]);
+          const gnd = findGraph(portToNet[`${n.id}-gnd`]);
+          if (pwm) {
+            const pts: PwlPoint[] = pwm.timestamps_ms.map((t, i) => ({
+              t,
+              v: pwm.voltage_levels[i] - (gnd ? gnd.voltage_levels[i] : 0),
+            }));
+            const angle = decodeServoAngle(
+              pts,
+              Number(n.data.minPulseMs) || 1.0,
+              Number(n.data.maxPulseMs) || 2.0,
+            );
+            if (angle !== null) {
+              newNode.data = { ...newNode.data, servoAngleDeg: angle };
+            }
+          }
+        } else if (n.type === 'rgb_led') {
+          const safeId = n.id.replace(/[^a-zA-Z0-9_]/g, '_');
+          const isCommonAnode = n.data.common === 'anode';
+          const commonG = isCommonAnode ? findGraph(portToNet[`${n.id}-common`]) : null;
+          const brightnessFor = (ch: 'r' | 'g' | 'b') => {
+            const pinG = isCommonAnode ? commonG : findGraph(portToNet[`${n.id}-${ch}`]);
+            const intG = findGraph(`int_rgb_${safeId}_${ch}`);
+            if (!pinG || !intG || pinG.voltage_levels.length === 0) return 0;
+            let maxI = 0;
+            for (let i = 0; i < pinG.voltage_levels.length; i++) {
+              const cur = Math.abs(pinG.voltage_levels[i] - (intG.voltage_levels[i] ?? 0));
+              if (cur > maxI) maxI = cur;
+            }
+            return maxI > 0.0005 ? Math.min(1, maxI / 0.02) : 0;
+          };
+          newNode.data = {
+            ...newNode.data,
+            rBrightness: brightnessFor('r'),
+            gBrightness: brightnessFor('g'),
+            bBrightness: brightnessFor('b'),
+          };
         } else if (n.type === 'antenna_tx') {
           const graph = findGraph(portToNet[`${n.id}-in`]);
           const gnd = findGraph(portToNet[`${n.id}-gnd`]);
@@ -1034,7 +1096,27 @@ export default function App() {
         return newNode;
       });
 
-      setNodes(updatedNodes);
+      const updatedById = new Map(updatedNodes.map(n => [n.id, n]));
+      setNodes(prev => prev.map(cur => {
+        const solved = updatedById.get(cur.id);
+        if (!solved) return cur;
+        // Preserve any UI/display-only edits (e.g. scope vDiv/tDiv/showFFT, drag position)
+        // that landed while the async SPICE solve was in flight.
+        const curData = cur.data as Record<string, unknown>;
+        return {
+          ...cur,
+          data: {
+            ...solved.data,
+            vDiv: curData.vDiv,
+            tDiv: curData.tDiv,
+            showFFT: curData.showFFT,
+            showPeriod: curData.showPeriod,
+            width: curData.width,
+            height: curData.height,
+            muted: curData.muted,
+          },
+        };
+      }));
       simResultRef.current = { portToNet, result };
 
       /*
@@ -2356,7 +2438,7 @@ export default function App() {
             setNodes={setNodes}
             setEdges={setEdges}
             isSimulating={isSimulating}
-            runSimulation={runSimulation}
+            runSimulation={(...args) => runSimulationRef.current(...args)}
             simLength={simLength}
             isOpen={isPropertiesOpen}
             onClose={() => setIsPropertiesRequested(false)}

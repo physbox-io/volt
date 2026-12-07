@@ -11,27 +11,31 @@ import type { SignalGeneratorNodeData } from '../../types/nodes';
 import { useDesignator } from './designatorContext';
 
 export function SignalGeneratorProperties({ node, updateData, simLength }: NodePropertiesProps) {
+  const waveform = (node.data.waveform as string) || 'sine';
   return (
     <>
       <div className="mb-3">
-        <label className="block text-xs font-medium text-gray-700 mb-1">Waveform</label>
-        <select value={(node.data.waveform as string) || 'sine'} onChange={e => updateData('waveform', e.target.value)} className="w-full text-sm border border-gray-300 rounded px-2 py-1">
+        <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Waveform</label>
+        <select value={waveform} onChange={e => updateData('waveform', e.target.value)} className="w-full text-sm border border-gray-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 rounded px-2 py-1">
           <option value="sine">Sine</option>
           <option value="square">Square</option>
+          <option value="triangle">Triangle</option>
+          <option value="sawtooth">Sawtooth</option>
+          <option value="pulse">Pulse</option>
         </select>
       </div>
-      {node.data.waveform === 'square' && (
+      {(waveform === 'square' || waveform === 'pulse') && (
         <div className="mb-3">
-          <label className="block text-xs font-medium text-gray-700 mb-1">Duty Cycle (%)</label>
+          <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Duty Cycle (%)</label>
           <NumberInput min={1} max={99}
           value={Number.isFinite(node.data.dutyCycle as number) ? (node.data.dutyCycle as number) : 50}
           onChange={v => updateData('dutyCycle', v)}
-          className="w-full text-sm border border-gray-300 rounded px-2 py-1"
+          className="w-full text-sm border border-gray-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 rounded px-2 py-1"
         />
         </div>
       )}
       <div className="mb-3">
-        <label className="block text-xs font-medium text-gray-700 mb-1">Frequency (Hz)</label>
+        <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Frequency (Hz)</label>
         {/*
           * NumberInput, so the box can be emptied and retyped: it holds its own
           * text while focused and reports a number only once one parses. The
@@ -44,20 +48,20 @@ export function SignalGeneratorProperties({ node, updateData, simLength }: NodeP
           min={0}
           value={Number.isFinite(node.data.frequency as number) ? (node.data.frequency as number) : 1}
           onChange={v => updateData('frequency', v)}
-          className="w-full text-sm border border-gray-300 rounded px-2 py-1"
+          className="w-full text-sm border border-gray-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 rounded px-2 py-1"
         />
       </div>
       <div className="mb-3">
-        <label className="block text-xs font-medium text-gray-700 mb-1">Amplitude (V)</label>
+        <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Amplitude (V)</label>
         <NumberInput
           step="any"
           value={Number.isFinite(node.data.amplitude as number) ? (node.data.amplitude as number) : 5}
           onChange={v => updateData('amplitude', v)}
-          className="w-full text-sm border border-gray-300 rounded px-2 py-1"
+          className="w-full text-sm border border-gray-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 rounded px-2 py-1"
         />
       </div>
       {((node.data.frequency as number) > 10000 && simLength > 0.5) && (
-        <div className="mb-3 p-2 bg-amber-50 border border-amber-200 rounded text-[10px] text-amber-800 flex items-start gap-2 shadow-sm animate-pulse">
+        <div className="mb-3 p-2 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded text-[10px] text-amber-800 dark:text-amber-200 flex items-start gap-2 shadow-sm animate-pulse">
           <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />
           <span>Warning: High frequency with long duration may slow down simulation or lock UI. Consider reducing duration below 0.5s.</span>
         </div>
@@ -66,11 +70,34 @@ export function SignalGeneratorProperties({ node, updateData, simLength }: NodeP
   );
 }
 
+const WAVEFORM_ORDER: Array<'sine' | 'square' | 'triangle' | 'sawtooth' | 'pulse'> = [
+  'sine',
+  'square',
+  'triangle',
+  'sawtooth',
+  'pulse',
+];
+
 /** One cycle of the selected waveform, drawn to fill the node's screen area. */
 function WaveformPath({ type }: { type: string }) {
-  const d = type === 'square'
-    ? 'M 2 18 H 12 V 6 H 26 V 18 H 40 V 6 H 50 V 18 H 62'
-    : 'M 2 12 C 8 2, 14 2, 20 12 S 32 22, 38 12 S 50 2, 56 12 L 62 12';
+  let d: string;
+  switch (type) {
+    case 'square':
+      d = 'M 2 18 H 12 V 6 H 26 V 18 H 40 V 6 H 50 V 18 H 62';
+      break;
+    case 'triangle':
+      d = 'M 2 12 L 12 4 L 32 20 L 52 4 L 62 12';
+      break;
+    case 'sawtooth':
+      d = 'M 2 18 L 28 6 V 18 L 54 6 V 18 H 62';
+      break;
+    case 'pulse':
+      d = 'M 2 18 H 12 V 6 H 18 V 18 H 42 V 6 H 48 V 18 H 62';
+      break;
+    default:
+      d = 'M 2 12 C 8 2, 14 2, 20 12 S 32 22, 38 12 S 50 2, 56 12 L 62 12';
+      break;
+  }
   return (
     <path
       d={d}
@@ -114,7 +141,11 @@ export function SignalGeneratorNode({ id, data }: NodeProps<Node<SignalGenerator
         type="button"
         title={`Waveform: ${type} (click to switch)`}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => update({ waveform: type === 'square' ? 'sine' : 'square' })}
+        onClick={() => {
+          const idx = WAVEFORM_ORDER.indexOf(type as typeof WAVEFORM_ORDER[number]);
+          const next = WAVEFORM_ORDER[(idx + 1) % WAVEFORM_ORDER.length];
+          update({ waveform: next });
+        }}
         className={`nodrag nopan ${DEVICE_SCREEN} w-full h-[22px] flex items-center justify-center
                     hover:border-emerald-400 dark:hover:border-emerald-600 transition-colors`}
       >

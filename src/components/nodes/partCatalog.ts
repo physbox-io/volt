@@ -40,7 +40,8 @@ export const PART_CATALOG: CatalogPart[] = [
   { type: 'resistor', name: 'Resistor', label: '1k', keywords: 'ohm r', section: 'Tools' },
   { type: 'capacitor', name: 'Capacitor', label: '10u', keywords: 'farad c cap', section: 'Tools' },
   { type: 'inductor', name: 'Inductor', label: '100u', keywords: 'henry coil l', section: 'Tools' },
-  { type: 'diode', name: 'Diode', keywords: '1n4148 rectifier', section: 'Tools' },
+  { type: 'diode', name: 'Diode', keywords: '1n4148 1n4007 1n5819 rectifier schottky', section: 'Tools' },
+  { type: 'zener', name: 'Zener Diode', keywords: 'breakdown clamp regulator 5.1v', section: 'Tools' },
   { type: 'led', name: 'LED', keywords: 'light lamp indicator', section: 'Tools' },
   { type: 'timer555', name: '555 Timer', keywords: 'ne555 oscillator astable', section: 'Tools' },
   { type: 'mcu', name: 'Microcontroller', keywords: 'mcu arduino javascript code', section: 'Tools' },
@@ -88,6 +89,34 @@ export const PART_CATALOG: CatalogPart[] = [
   { type: 'njf', name: 'N-Channel JFET', keywords: 'jfet j310 2n3819 mpf102 lna rf transistor', section: 'RF & Radio' },
   { type: 'pjf', name: 'P-Channel JFET', keywords: 'jfet 2n5460 rf transistor', section: 'RF & Radio' },
   { type: 'rf_mixer', name: 'RF Mixer', keywords: 'multiplier superhet if lo converter', section: 'RF & Radio' },
+  { type: 'pll', name: 'PLL (CD4046)', keywords: 'phase locked loop synthesizer vco pfd', section: 'RF & Radio' },
+  { type: 'vco', name: 'VCO', keywords: 'voltage controlled oscillator synth fm', section: 'RF & Radio' },
+
+  // Analog, Power & Isolation
+  { type: 'comparator', name: 'Comparator', keywords: 'lm393 lm339 tlv3501 open collector hysteresis', section: 'Analog & Power' },
+  { type: 'vreg', name: 'Voltage Regulator', keywords: '7805 7812 lm317 ams1117 ldo linear regulator', section: 'Analog & Power' },
+  { type: 'analog_switch', name: 'Analog Switch', keywords: 'cd4066 mux transmission gate', section: 'Analog & Power' },
+  { type: 'relay', name: 'Relay (SPDT)', keywords: 'electromechanical coil switch', section: 'Analog & Power' },
+  { type: 'optocoupler', name: 'Optocoupler', keywords: 'optoisolator pc817 4n25 galvanic isolation', section: 'Analog & Power' },
+  { type: 'bridge_rect', name: 'Bridge Rectifier', keywords: 'full wave ac dc 4 diode', section: 'Analog & Power' },
+  { type: 'scr', name: 'SCR Thyristor', keywords: 'silicon controlled rectifier latch crowbar', section: 'Analog & Power' },
+  { type: 'triac', name: 'TRIAC', keywords: 'ac dimmer thyristor bidirectional', section: 'Analog & Power' },
+  { type: 'tvs', name: 'TVS Diode', keywords: 'transient voltage suppressor esd surge clamp', section: 'Analog & Power' },
+
+  // Digital ICs
+  { type: 'counter', name: '4-Bit Counter', keywords: '74hc161 cd4017 decade divider binary', section: 'Digital ICs' },
+  { type: 'shift_reg', name: 'Shift Register', keywords: '74hc595 sipo serial parallel', section: 'Digital ICs' },
+  { type: 'bcd_decoder', name: 'BCD to 7-Seg', keywords: 'cd4511 74ls47 decoder display', section: 'Digital ICs' },
+  { type: 'schmitt_inv', name: 'Schmitt Inverter', keywords: '74hc14 cd40106 hysteresis trigger', section: 'Digital ICs' },
+  { type: 'jk_ff', name: 'JK Flip-Flop', keywords: '74hc73 74hc109 toggle latch', section: 'Digital ICs' },
+  { type: 'clock', name: 'Clock / Logic Toggle', keywords: 'clk square digital input 0 1', section: 'Digital ICs' },
+
+  // Transducers & Sensors
+  { type: 'piezo', name: 'Piezo Buzzer / Sensor', keywords: 'buzzer sound audio knock vibration transducer', section: 'Transducers & Sensors' },
+  { type: 'servo', name: 'RC Servo', keywords: 'pwm motor angle robotics actuator', section: 'Transducers & Sensors' },
+  { type: 'thermistor', name: 'Thermistor', keywords: 'ntc ptc temperature sensor', section: 'Transducers & Sensors' },
+  { type: 'photodiode', name: 'Photodiode', keywords: 'light optical sensor ir detector', section: 'Transducers & Sensors' },
+  { type: 'rgb_led', name: 'RGB LED', keywords: 'color tri-color red green blue lamp', section: 'Transducers & Sensors' },
 ];
 
 /** A part's key in the launcher: the type alone is not unique (two rails). */

@@ -28,16 +28,29 @@ export const signalgen: PartEmitter = {
       : (freq > 0 ? Math.min(1e-6, 0.01 / freq) : 1e-6);
     const period = freq > 0 ? 1 / freq : 0;
     const pw = freq > 0 ? Math.min(duty * period, Math.max(0, period - 2 * trf)) : 0;
-    const isPulse = node.data.waveform === 'square' || node.data.waveform === 'pulse';
-    const type = freq === 0
-      ? `DC ${offset + amp}`
-      : isPulse
-        ? dutyPct <= 0
-          ? `DC ${offset}`
-          : dutyPct >= 100
-            ? `DC ${offset + amp}`
-            : `PULSE(${offset} ${offset + amp} ${pulseDelay(period, time)} ${trf} ${trf} ${pw} ${period})`
-        : `SINE(${offset} ${amp} ${freq}${sinePhase(freq, time)})`;
+    const waveform = (node.data.waveform as string) || 'sine';
+    const isPulse = waveform === 'square' || waveform === 'pulse';
+    const tinyPw = freq > 0 ? Math.min(1e-9, period * 1e-4) : 1e-9;
+
+    let type: string;
+    if (freq === 0) {
+      type = `DC ${offset + amp}`;
+    } else if (waveform === 'triangle') {
+      const halfT = Math.max(1e-12, (period - tinyPw) / 2);
+      type = `PULSE(${offset - amp} ${offset + amp} ${pulseDelay(period, time)} ${halfT} ${halfT} ${tinyPw} ${period})`;
+    } else if (waveform === 'sawtooth') {
+      const tr = Math.max(1e-12, 0.99 * period - tinyPw);
+      const tf = Math.max(1e-12, 0.01 * period);
+      type = `PULSE(${offset - amp} ${offset + amp} ${pulseDelay(period, time)} ${tr} ${tf} ${tinyPw} ${period})`;
+    } else if (isPulse) {
+      type = dutyPct <= 0
+        ? `DC ${offset}`
+        : dutyPct >= 100
+          ? `DC ${offset + amp}`
+          : `PULSE(${offset} ${offset + amp} ${pulseDelay(period, time)} ${trf} ${trf} ${pw} ${period})`;
+    } else {
+      type = `SINE(${offset} ${amp} ${freq}${sinePhase(freq, time)})`;
+    }
     return `V_${node.id} ${net('out')} ${net('gnd')} ${type}${acDrive}\n`;
   },
   timeVarying: node => numParam(node.data, 'frequency', 0) > 0,

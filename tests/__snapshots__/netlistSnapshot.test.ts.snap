@@ -1005,6 +1005,391 @@ V_ammeter_mm2 N4 N5 DC 0
 "
 `;
 
+exports[`the netlist each preset writes > decadeCounter7Seg: operating point 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.005 0.01)
+X_cnt1 N1 0 N3 N4 N5 N6 NC_cnt1_rco COUNTER_cnt1
+X_dec1 N3 N4 N5 N6 N7 N8 N9 N10 N11 N12 N13 BCDDEC_dec1
+R_seg1_a N7 0 1G
+R_seg1_b N8 0 1G
+R_seg1_c N9 0 1G
+R_seg1_d N10 0 1G
+R_seg1_e N11 0 1G
+R_seg1_f N12 0 1G
+R_seg1_g N13 0 1G
+
+* 4-bit Synchronous Modulo-10 Counter (cnt1)
+* Node order: CLK RST Q0 Q1 Q2 Q3 RCO
+.SUBCKT COUNTER_cnt1 clk rst q0 q1 q2 q3 rco
+R_clk clk 0 10Meg
+R_rst rst 0 10Meg
+
+A_in [clk rst] [dclk drst] adc_cnt1
+.model adc_cnt1 adc_bridge(in_low=1.5 in_high=3.5)
+
+* Next-state binary increment logic
+A_inc1 [dq0 dq1] inc1 xor_cnt1
+A_c1 [dq0 dq1] c1 and_cnt1
+A_inc2 [c1 dq2] inc2 xor_cnt1
+A_c2 [c1 dq2] c2 and_cnt1
+A_inc3 [c2 dq3] inc3 xor_cnt1
+
+* Terminal count (count == 9) and synchronous rollover to 0
+A_tc [dq0 dnq1 dnq2 dq3] dtc and_cnt1
+A_ntc dtc dntc inv_cnt1
+A_d0 [dnq0 dntc] d0 and_cnt1
+A_d1 [inc1 dntc] d1 and_cnt1
+A_d2 [inc2 dntc] d2 and_cnt1
+A_d3 [inc3 dntc] d3 and_cnt1
+
+* 4 synchronous D flip-flops with active-high async reset
+A_ff0 d0 dclk NULL drst dq0 dnq0 dff_cnt1
+A_ff1 d1 dclk NULL drst dq1 dnq1 dff_cnt1
+A_ff2 d2 dclk NULL drst dq2 dnq2 dff_cnt1
+A_ff3 d3 dclk NULL drst dq3 dnq3 dff_cnt1
+
+.model xor_cnt1 d_xor(rise_delay=1n fall_delay=1n)
+.model and_cnt1 d_and(rise_delay=1n fall_delay=1n)
+.model inv_cnt1 d_inverter(rise_delay=1n fall_delay=1n)
+.model dff_cnt1 d_dff(clk_delay=5n reset_delay=5n ic=0 rise_delay=2n fall_delay=2n)
+
+A_out [dq0 dq1 dq2 dq3 dtc] [aq0 aq1 aq2 aq3 arco] dac_cnt1
+.model dac_cnt1 dac_bridge(out_low=0 out_high=5 out_undef=0 t_rise=5n t_fall=5n)
+
+R_q0 aq0 q0 50
+R_q1 aq1 q1 50
+R_q2 aq2 q2 50
+R_q3 aq3 q3 50
+R_rco arco rco 50
+R_q0_g q0 0 100Meg
+R_q1_g q1 0 100Meg
+R_q2_g q2 0 100Meg
+R_q3_g q3 0 100Meg
+R_rco_g rco 0 100Meg
+.ENDS COUNTER_cnt1
+
+* BCD-to-7-Segment Decoder (dec1)
+* Node order: B0 B1 B2 B3 A B C D E F G
+.SUBCKT BCDDEC_dec1 b0 b1 b2 b3 a b c d e f g
+R_b0 b0 0 10Meg
+R_b1 b1 0 10Meg
+R_b2 b2 0 10Meg
+R_b3 b3 0 10Meg
+
+A_in [b0 b1 b2 b3] [db0 db1 db2 db3] adc_dec1
+.model adc_dec1 adc_bridge(in_low=1.5 in_high=3.5)
+
+A_nb0 db0 dnb0 inv_dec1
+A_nb1 db1 dnb1 inv_dec1
+A_nb2 db2 dnb2 inv_dec1
+A_nb3 db3 dnb3 inv_dec1
+
+A_m0 [dnb0 dnb1 dnb2 dnb3] m0 and_dec1
+A_m1 [db0 dnb1 dnb2 dnb3] m1 and_dec1
+A_m2 [dnb0 db1 dnb2 dnb3] m2 and_dec1
+A_m3 [db0 db1 dnb2 dnb3] m3 and_dec1
+A_m4 [dnb0 dnb1 db2 dnb3] m4 and_dec1
+A_m5 [db0 dnb1 db2 dnb3] m5 and_dec1
+A_m6 [dnb0 db1 db2 dnb3] m6 and_dec1
+A_m7 [db0 db1 db2 dnb3] m7 and_dec1
+A_m8 [dnb0 dnb1 dnb2 db3] m8 and_dec1
+A_m9 [db0 dnb1 dnb2 db3] m9 and_dec1
+
+* Segment OR gates (active-high)
+A_sa [m0 m2 m3 m5 m6 m7 m8 m9] da or_dec1
+A_sb [m0 m1 m2 m3 m4 m7 m8 m9] db or_dec1
+A_sc [m0 m1 m3 m4 m5 m6 m7 m8 m9] dc or_dec1
+A_sd [m0 m2 m3 m5 m6 m8 m9] dd or_dec1
+A_se [m0 m2 m6 m8] de or_dec1
+A_sf [m0 m4 m5 m6 m8 m9] df or_dec1
+A_sg [m2 m3 m4 m5 m6 m8 m9] dg or_dec1
+
+.model inv_dec1 d_inverter(rise_delay=1n fall_delay=1n)
+.model and_dec1 d_and(rise_delay=1n fall_delay=1n)
+.model or_dec1 d_or(rise_delay=1n fall_delay=1n)
+
+A_out [da db dc dd de df dg] [aa ab ac ad ae af ag] dac_dec1
+.model dac_dec1 dac_bridge(out_low=0 out_high=5 out_undef=0 t_rise=5n t_fall=5n)
+
+R_a aa a 50
+R_b ab b 50
+R_c ac c 50
+R_d ad d 50
+R_e ae e 50
+R_f af f 50
+R_g ag g 50
+R_a_g a 0 100Meg
+R_b_g b 0 100Meg
+R_c_g c 0 100Meg
+R_d_g d 0 100Meg
+R_e_g e 0 100Meg
+R_f_g f 0 100Meg
+R_g_g g 0 100Meg
+.ENDS BCDDEC_dec1
+R_shunt_NC_cnt1_rco NC_cnt1_rco 0 1G
+.save all
+.op
+.end
+"
+`;
+
+exports[`the netlist each preset writes > decadeCounter7Seg: transient 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.005 0.01)
+X_cnt1 N1 0 N3 N4 N5 N6 NC_cnt1_rco COUNTER_cnt1
+X_dec1 N3 N4 N5 N6 N7 N8 N9 N10 N11 N12 N13 BCDDEC_dec1
+R_seg1_a N7 0 1G
+R_seg1_b N8 0 1G
+R_seg1_c N9 0 1G
+R_seg1_d N10 0 1G
+R_seg1_e N11 0 1G
+R_seg1_f N12 0 1G
+R_seg1_g N13 0 1G
+
+* 4-bit Synchronous Modulo-10 Counter (cnt1)
+* Node order: CLK RST Q0 Q1 Q2 Q3 RCO
+.SUBCKT COUNTER_cnt1 clk rst q0 q1 q2 q3 rco
+R_clk clk 0 10Meg
+R_rst rst 0 10Meg
+
+A_in [clk rst] [dclk drst] adc_cnt1
+.model adc_cnt1 adc_bridge(in_low=1.5 in_high=3.5)
+
+* Next-state binary increment logic
+A_inc1 [dq0 dq1] inc1 xor_cnt1
+A_c1 [dq0 dq1] c1 and_cnt1
+A_inc2 [c1 dq2] inc2 xor_cnt1
+A_c2 [c1 dq2] c2 and_cnt1
+A_inc3 [c2 dq3] inc3 xor_cnt1
+
+* Terminal count (count == 9) and synchronous rollover to 0
+A_tc [dq0 dnq1 dnq2 dq3] dtc and_cnt1
+A_ntc dtc dntc inv_cnt1
+A_d0 [dnq0 dntc] d0 and_cnt1
+A_d1 [inc1 dntc] d1 and_cnt1
+A_d2 [inc2 dntc] d2 and_cnt1
+A_d3 [inc3 dntc] d3 and_cnt1
+
+* 4 synchronous D flip-flops with active-high async reset
+A_ff0 d0 dclk NULL drst dq0 dnq0 dff_cnt1
+A_ff1 d1 dclk NULL drst dq1 dnq1 dff_cnt1
+A_ff2 d2 dclk NULL drst dq2 dnq2 dff_cnt1
+A_ff3 d3 dclk NULL drst dq3 dnq3 dff_cnt1
+
+.model xor_cnt1 d_xor(rise_delay=1n fall_delay=1n)
+.model and_cnt1 d_and(rise_delay=1n fall_delay=1n)
+.model inv_cnt1 d_inverter(rise_delay=1n fall_delay=1n)
+.model dff_cnt1 d_dff(clk_delay=5n reset_delay=5n ic=0 rise_delay=2n fall_delay=2n)
+
+A_out [dq0 dq1 dq2 dq3 dtc] [aq0 aq1 aq2 aq3 arco] dac_cnt1
+.model dac_cnt1 dac_bridge(out_low=0 out_high=5 out_undef=0 t_rise=5n t_fall=5n)
+
+R_q0 aq0 q0 50
+R_q1 aq1 q1 50
+R_q2 aq2 q2 50
+R_q3 aq3 q3 50
+R_rco arco rco 50
+R_q0_g q0 0 100Meg
+R_q1_g q1 0 100Meg
+R_q2_g q2 0 100Meg
+R_q3_g q3 0 100Meg
+R_rco_g rco 0 100Meg
+.ENDS COUNTER_cnt1
+
+* BCD-to-7-Segment Decoder (dec1)
+* Node order: B0 B1 B2 B3 A B C D E F G
+.SUBCKT BCDDEC_dec1 b0 b1 b2 b3 a b c d e f g
+R_b0 b0 0 10Meg
+R_b1 b1 0 10Meg
+R_b2 b2 0 10Meg
+R_b3 b3 0 10Meg
+
+A_in [b0 b1 b2 b3] [db0 db1 db2 db3] adc_dec1
+.model adc_dec1 adc_bridge(in_low=1.5 in_high=3.5)
+
+A_nb0 db0 dnb0 inv_dec1
+A_nb1 db1 dnb1 inv_dec1
+A_nb2 db2 dnb2 inv_dec1
+A_nb3 db3 dnb3 inv_dec1
+
+A_m0 [dnb0 dnb1 dnb2 dnb3] m0 and_dec1
+A_m1 [db0 dnb1 dnb2 dnb3] m1 and_dec1
+A_m2 [dnb0 db1 dnb2 dnb3] m2 and_dec1
+A_m3 [db0 db1 dnb2 dnb3] m3 and_dec1
+A_m4 [dnb0 dnb1 db2 dnb3] m4 and_dec1
+A_m5 [db0 dnb1 db2 dnb3] m5 and_dec1
+A_m6 [dnb0 db1 db2 dnb3] m6 and_dec1
+A_m7 [db0 db1 db2 dnb3] m7 and_dec1
+A_m8 [dnb0 dnb1 dnb2 db3] m8 and_dec1
+A_m9 [db0 dnb1 dnb2 db3] m9 and_dec1
+
+* Segment OR gates (active-high)
+A_sa [m0 m2 m3 m5 m6 m7 m8 m9] da or_dec1
+A_sb [m0 m1 m2 m3 m4 m7 m8 m9] db or_dec1
+A_sc [m0 m1 m3 m4 m5 m6 m7 m8 m9] dc or_dec1
+A_sd [m0 m2 m3 m5 m6 m8 m9] dd or_dec1
+A_se [m0 m2 m6 m8] de or_dec1
+A_sf [m0 m4 m5 m6 m8 m9] df or_dec1
+A_sg [m2 m3 m4 m5 m6 m8 m9] dg or_dec1
+
+.model inv_dec1 d_inverter(rise_delay=1n fall_delay=1n)
+.model and_dec1 d_and(rise_delay=1n fall_delay=1n)
+.model or_dec1 d_or(rise_delay=1n fall_delay=1n)
+
+A_out [da db dc dd de df dg] [aa ab ac ad ae af ag] dac_dec1
+.model dac_dec1 dac_bridge(out_low=0 out_high=5 out_undef=0 t_rise=5n t_fall=5n)
+
+R_a aa a 50
+R_b ab b 50
+R_c ac c 50
+R_d ad d 50
+R_e ae e 50
+R_f af f 50
+R_g ag g 50
+R_a_g a 0 100Meg
+R_b_g b 0 100Meg
+R_c_g c 0 100Meg
+R_d_g d 0 100Meg
+R_e_g e 0 100Meg
+R_f_g f 0 100Meg
+R_g_g g 0 100Meg
+.ENDS BCDDEC_dec1
+R_shunt_NC_cnt1_rco NC_cnt1_rco 0 1G
+.save all
+.tran 1m 0.08s
+.end
+"
+`;
+
+exports[`the netlist each preset writes > decadeCounter7Seg: transient, as an HIL slice 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.005 0.01)
+X_cnt1 N1 0 N3 N4 N5 N6 NC_cnt1_rco COUNTER_cnt1
+X_dec1 N3 N4 N5 N6 N7 N8 N9 N10 N11 N12 N13 BCDDEC_dec1
+R_seg1_a N7 0 1G
+R_seg1_b N8 0 1G
+R_seg1_c N9 0 1G
+R_seg1_d N10 0 1G
+R_seg1_e N11 0 1G
+R_seg1_f N12 0 1G
+R_seg1_g N13 0 1G
+
+* 4-bit Synchronous Modulo-10 Counter (cnt1)
+* Node order: CLK RST Q0 Q1 Q2 Q3 RCO
+.SUBCKT COUNTER_cnt1 clk rst q0 q1 q2 q3 rco
+R_clk clk 0 10Meg
+R_rst rst 0 10Meg
+
+A_in [clk rst] [dclk drst] adc_cnt1
+.model adc_cnt1 adc_bridge(in_low=1.5 in_high=3.5)
+
+* Next-state binary increment logic
+A_inc1 [dq0 dq1] inc1 xor_cnt1
+A_c1 [dq0 dq1] c1 and_cnt1
+A_inc2 [c1 dq2] inc2 xor_cnt1
+A_c2 [c1 dq2] c2 and_cnt1
+A_inc3 [c2 dq3] inc3 xor_cnt1
+
+* Terminal count (count == 9) and synchronous rollover to 0
+A_tc [dq0 dnq1 dnq2 dq3] dtc and_cnt1
+A_ntc dtc dntc inv_cnt1
+A_d0 [dnq0 dntc] d0 and_cnt1
+A_d1 [inc1 dntc] d1 and_cnt1
+A_d2 [inc2 dntc] d2 and_cnt1
+A_d3 [inc3 dntc] d3 and_cnt1
+
+* 4 synchronous D flip-flops with active-high async reset
+A_ff0 d0 dclk NULL drst dq0 dnq0 dff_cnt1
+A_ff1 d1 dclk NULL drst dq1 dnq1 dff_cnt1
+A_ff2 d2 dclk NULL drst dq2 dnq2 dff_cnt1
+A_ff3 d3 dclk NULL drst dq3 dnq3 dff_cnt1
+
+.model xor_cnt1 d_xor(rise_delay=1n fall_delay=1n)
+.model and_cnt1 d_and(rise_delay=1n fall_delay=1n)
+.model inv_cnt1 d_inverter(rise_delay=1n fall_delay=1n)
+.model dff_cnt1 d_dff(clk_delay=5n reset_delay=5n ic=0 rise_delay=2n fall_delay=2n)
+
+A_out [dq0 dq1 dq2 dq3 dtc] [aq0 aq1 aq2 aq3 arco] dac_cnt1
+.model dac_cnt1 dac_bridge(out_low=0 out_high=5 out_undef=0 t_rise=5n t_fall=5n)
+
+R_q0 aq0 q0 50
+R_q1 aq1 q1 50
+R_q2 aq2 q2 50
+R_q3 aq3 q3 50
+R_rco arco rco 50
+R_q0_g q0 0 100Meg
+R_q1_g q1 0 100Meg
+R_q2_g q2 0 100Meg
+R_q3_g q3 0 100Meg
+R_rco_g rco 0 100Meg
+.ENDS COUNTER_cnt1
+
+* BCD-to-7-Segment Decoder (dec1)
+* Node order: B0 B1 B2 B3 A B C D E F G
+.SUBCKT BCDDEC_dec1 b0 b1 b2 b3 a b c d e f g
+R_b0 b0 0 10Meg
+R_b1 b1 0 10Meg
+R_b2 b2 0 10Meg
+R_b3 b3 0 10Meg
+
+A_in [b0 b1 b2 b3] [db0 db1 db2 db3] adc_dec1
+.model adc_dec1 adc_bridge(in_low=1.5 in_high=3.5)
+
+A_nb0 db0 dnb0 inv_dec1
+A_nb1 db1 dnb1 inv_dec1
+A_nb2 db2 dnb2 inv_dec1
+A_nb3 db3 dnb3 inv_dec1
+
+A_m0 [dnb0 dnb1 dnb2 dnb3] m0 and_dec1
+A_m1 [db0 dnb1 dnb2 dnb3] m1 and_dec1
+A_m2 [dnb0 db1 dnb2 dnb3] m2 and_dec1
+A_m3 [db0 db1 dnb2 dnb3] m3 and_dec1
+A_m4 [dnb0 dnb1 db2 dnb3] m4 and_dec1
+A_m5 [db0 dnb1 db2 dnb3] m5 and_dec1
+A_m6 [dnb0 db1 db2 dnb3] m6 and_dec1
+A_m7 [db0 db1 db2 dnb3] m7 and_dec1
+A_m8 [dnb0 dnb1 dnb2 db3] m8 and_dec1
+A_m9 [db0 dnb1 dnb2 db3] m9 and_dec1
+
+* Segment OR gates (active-high)
+A_sa [m0 m2 m3 m5 m6 m7 m8 m9] da or_dec1
+A_sb [m0 m1 m2 m3 m4 m7 m8 m9] db or_dec1
+A_sc [m0 m1 m3 m4 m5 m6 m7 m8 m9] dc or_dec1
+A_sd [m0 m2 m3 m5 m6 m8 m9] dd or_dec1
+A_se [m0 m2 m6 m8] de or_dec1
+A_sf [m0 m4 m5 m6 m8 m9] df or_dec1
+A_sg [m2 m3 m4 m5 m6 m8 m9] dg or_dec1
+
+.model inv_dec1 d_inverter(rise_delay=1n fall_delay=1n)
+.model and_dec1 d_and(rise_delay=1n fall_delay=1n)
+.model or_dec1 d_or(rise_delay=1n fall_delay=1n)
+
+A_out [da db dc dd de df dg] [aa ab ac ad ae af ag] dac_dec1
+.model dac_dec1 dac_bridge(out_low=0 out_high=5 out_undef=0 t_rise=5n t_fall=5n)
+
+R_a aa a 50
+R_b ab b 50
+R_c ac c 50
+R_d ad d 50
+R_e ae e 50
+R_f af f 50
+R_g ag g 50
+R_a_g a 0 100Meg
+R_b_g b 0 100Meg
+R_c_g c 0 100Meg
+R_d_g d 0 100Meg
+R_e_g e 0 100Meg
+R_f_g f 0 100Meg
+R_g_g g 0 100Meg
+.ENDS BCDDEC_dec1
+R_shunt_NC_cnt1_rco NC_cnt1_rco 0 1G
+.save all
+.ic V(n1)=1.250000
+.tran 0.05m 0.04s 0 0.05m uic
+.end
+"
+`;
+
 exports[`the netlist each preset writes > dffBlinker: AC sweep 1`] = `
 "Circuit Simulation
 V_sg1 N1 0 PULSE(0 5 0 0.000001 0.000001 0.25 0.5) AC 1
@@ -3569,6 +3954,258 @@ B1 5 0 V=V(6) > V(3) ? V(3) : (V(6) < V(4) ? V(4) : V(6))
 "
 `;
 
+exports[`the netlist each preset writes > piezoBuzzer555: operating point 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00018518518518518518 0.00037037037037037035)
+R_r1 N1 N2 100
+C_piezo_p_bz1 N2 0 2.000000e-8
+R_piezo_shunt_bz1 N2 0 10Meg
+R_piezo_m_bz1 N2 int_bz1_m1 1473.66
+L_piezo_m_bz1 int_bz1_m1 int_bz1_m2 1.737332e+0
+C_piezo_m_bz1 int_bz1_m2 0 2.000000e-9
+R_scope_ch1_scope1 N2 0 1G
+R_scope_ch2_scope1 NC_scope1_ch2 0 1G
+R_shunt_NC_scope1_ch2 NC_scope1_ch2 0 1G
+.save all
+.op
+.end
+"
+`;
+
+exports[`the netlist each preset writes > piezoBuzzer555: transient 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00018518518518518518 0.00037037037037037035)
+R_r1 N1 N2 100
+C_piezo_p_bz1 N2 0 2.000000e-8
+R_piezo_shunt_bz1 N2 0 10Meg
+R_piezo_m_bz1 N2 int_bz1_m1 1473.66
+L_piezo_m_bz1 int_bz1_m1 int_bz1_m2 1.737332e+0
+C_piezo_m_bz1 int_bz1_m2 0 2.000000e-9
+R_scope_ch1_scope1 N2 0 1G
+R_scope_ch2_scope1 NC_scope1_ch2 0 1G
+R_shunt_NC_scope1_ch2 NC_scope1_ch2 0 1G
+.save all
+.tran 0.05m 0.25s 0 0.05m
+.end
+"
+`;
+
+exports[`the netlist each preset writes > piezoBuzzer555: transient, as an HIL slice 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00018518518518518518 0.00037037037037037035)
+R_r1 N1 N2 100
+C_piezo_p_bz1 N2 0 2.000000e-8
+R_piezo_shunt_bz1 N2 0 10Meg
+R_piezo_m_bz1 N2 int_bz1_m1 1473.66
+L_piezo_m_bz1 int_bz1_m1 int_bz1_m2 1.737332e+0
+C_piezo_m_bz1 int_bz1_m2 0 2.000000e-9
+R_scope_ch1_scope1 N2 0 1G
+R_scope_ch2_scope1 NC_scope1_ch2 0 1G
+R_shunt_NC_scope1_ch2 NC_scope1_ch2 0 1G
+.save all
+.ic V(n1)=1.250000
+.tran 0.05m 0.04s 0 0.05m uic
+.end
+"
+`;
+
+exports[`the netlist each preset writes > piezoKnockDetector: AC sweep 1`] = `
+"Circuit Simulation
+C_piezo_p_bz1 N1 0 2.000000e-8
+R_piezo_shunt_bz1 N1 0 10Meg
+R_piezo_m_bz1 N1 int_bz1_m1 1473.66
+L_piezo_m_bz1 int_bz1_m1 int_bz1_m2 1.737332e+0
+C_piezo_m_bz1 int_bz1_m2 int_bz1_m3 2.000000e-9
+V_piezo_mech_bz1 int_bz1_m3 0 SIN(0 4 2700 1.000000e-2 1215.00)
+R_r_bleed N1 0 1000000
+D_dz1 0 N1 ZENER_MODEL_dz1
+.model ZENER_MODEL_dz1 D(IS=1e-11 BV=5.1 IBV=1e-3)
+V_vref N2 0 DC 0.5 AC 1
+V_vcc N3 0 DC 5
+R_cmp_in_cmp1 N1 N2 10MEG
+R_cmp_ip_cmp1 N1 0 100MEG
+R_cmp_im_cmp1 N2 0 100MEG
+R_cmp_vee_cmp1 0 0 100MEG
+V_cmp_vccdef_cmp1 int_cmpvcc_cmp1 0 DC 5
+R_cmp_vccdef_cmp1 int_cmpvcc_cmp1 N3 100MEG
+S_cmp_cmp1 N4 0 N2 N1 SW_CMP_cmp1
+R_r_pu N3 N4 1000
+R_scope_ch1_scope1 N1 0 1G
+R_scope_ch2_scope1 N4 0 1G
+.model SW_CMP_cmp1 sw(vt=0 vh=0.005 ron=20 roff=10MEG)
+.save all
+.ac dec 20 10 100000
+.end
+"
+`;
+
+exports[`the netlist each preset writes > piezoKnockDetector: operating point 1`] = `
+"Circuit Simulation
+C_piezo_p_bz1 N1 0 2.000000e-8
+R_piezo_shunt_bz1 N1 0 10Meg
+R_piezo_m_bz1 N1 int_bz1_m1 1473.66
+L_piezo_m_bz1 int_bz1_m1 int_bz1_m2 1.737332e+0
+C_piezo_m_bz1 int_bz1_m2 int_bz1_m3 2.000000e-9
+V_piezo_mech_bz1 int_bz1_m3 0 SIN(0 4 2700 1.000000e-2 1215.00)
+R_r_bleed N1 0 1000000
+D_dz1 0 N1 ZENER_MODEL_dz1
+.model ZENER_MODEL_dz1 D(IS=1e-11 BV=5.1 IBV=1e-3)
+V_vref N2 0 DC 0.5
+V_vcc N3 0 DC 5
+R_cmp_in_cmp1 N1 N2 10MEG
+R_cmp_ip_cmp1 N1 0 100MEG
+R_cmp_im_cmp1 N2 0 100MEG
+R_cmp_vee_cmp1 0 0 100MEG
+V_cmp_vccdef_cmp1 int_cmpvcc_cmp1 0 DC 5
+R_cmp_vccdef_cmp1 int_cmpvcc_cmp1 N3 100MEG
+S_cmp_cmp1 N4 0 N2 N1 SW_CMP_cmp1
+R_r_pu N3 N4 1000
+R_scope_ch1_scope1 N1 0 1G
+R_scope_ch2_scope1 N4 0 1G
+.model SW_CMP_cmp1 sw(vt=0 vh=0.005 ron=20 roff=10MEG)
+.save all
+.op
+.end
+"
+`;
+
+exports[`the netlist each preset writes > piezoKnockDetector: transient 1`] = `
+"Circuit Simulation
+C_piezo_p_bz1 N1 0 2.000000e-8
+R_piezo_shunt_bz1 N1 0 10Meg
+R_piezo_m_bz1 N1 int_bz1_m1 1473.66
+L_piezo_m_bz1 int_bz1_m1 int_bz1_m2 1.737332e+0
+C_piezo_m_bz1 int_bz1_m2 int_bz1_m3 2.000000e-9
+V_piezo_mech_bz1 int_bz1_m3 0 SIN(0 4 2700 1.000000e-2 1215.00)
+R_r_bleed N1 0 1000000
+D_dz1 0 N1 ZENER_MODEL_dz1
+.model ZENER_MODEL_dz1 D(IS=1e-11 BV=5.1 IBV=1e-3)
+V_vref N2 0 DC 0.5
+V_vcc N3 0 DC 5
+R_cmp_in_cmp1 N1 N2 10MEG
+R_cmp_ip_cmp1 N1 0 100MEG
+R_cmp_im_cmp1 N2 0 100MEG
+R_cmp_vee_cmp1 0 0 100MEG
+V_cmp_vccdef_cmp1 int_cmpvcc_cmp1 0 DC 5
+R_cmp_vccdef_cmp1 int_cmpvcc_cmp1 N3 100MEG
+S_cmp_cmp1 N4 0 N2 N1 SW_CMP_cmp1
+R_r_pu N3 N4 1000
+R_scope_ch1_scope1 N1 0 1G
+R_scope_ch2_scope1 N4 0 1G
+.model SW_CMP_cmp1 sw(vt=0 vh=0.005 ron=20 roff=10MEG)
+.save all
+.tran 0.05m 0.04s 0 0.05m
+.end
+"
+`;
+
+exports[`the netlist each preset writes > piezoKnockDetector: transient, as an HIL slice 1`] = `
+"Circuit Simulation
+C_piezo_p_bz1 N1 0 2.000000e-8
+R_piezo_shunt_bz1 N1 0 10Meg
+R_piezo_m_bz1 N1 int_bz1_m1 1473.66
+L_piezo_m_bz1 int_bz1_m1 int_bz1_m2 1.737332e+0
+C_piezo_m_bz1 int_bz1_m2 int_bz1_m3 2.000000e-9
+V_piezo_mech_bz1 int_bz1_m3 0 SIN(0 4 2700 1.000000e-2 1215.00)
+R_r_bleed N1 0 1000000
+D_dz1 0 N1 ZENER_MODEL_dz1
+.model ZENER_MODEL_dz1 D(IS=1e-11 BV=5.1 IBV=1e-3)
+V_vref N2 0 DC 0.5
+V_vcc N3 0 DC 5
+R_cmp_in_cmp1 N1 N2 10MEG
+R_cmp_ip_cmp1 N1 0 100MEG
+R_cmp_im_cmp1 N2 0 100MEG
+R_cmp_vee_cmp1 0 0 100MEG
+V_cmp_vccdef_cmp1 int_cmpvcc_cmp1 0 DC 5
+R_cmp_vccdef_cmp1 int_cmpvcc_cmp1 N3 100MEG
+S_cmp_cmp1 N4 0 N2 N1 SW_CMP_cmp1
+R_r_pu N3 N4 1000
+R_scope_ch1_scope1 N1 0 1G
+R_scope_ch2_scope1 N4 0 1G
+.model SW_CMP_cmp1 sw(vt=0 vh=0.005 ron=20 roff=10MEG)
+.save all
+.ic V(n1)=1.250000
+.tran 0.05m 0.04s 0 0.05m uic
+.end
+"
+`;
+
+exports[`the netlist each preset writes > pllSynthesizer: operating point 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00025 0.0005)
+R_pll_ref_pll1 N1 0 10MEG
+R_pll_sig_pll1 N2 0 10MEG
+R_pll_vin_pll1 N4 0 10MEG
+B_pll_pc_pll1 int_pllpc_pll1 0 V = 5 * (0.5 - 0.5 * (tanh(20 * ((V(N1) - V(0)) - 2.5))) * (tanh(20 * ((V(N2) - V(0)) - 2.5))))
+R_pll_pc_pll1 int_pllpc_pll1 N3 1k
+B_pll_f_pll1 int_pllf_pll1 0 V = (5000 - 0.5 * ((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4)))) + sqrt((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4))))^2 + 1e-4)))
+R_pll_f_pll1 int_pllf_pll1 0 1G
+B_pll_phi_pll1 0 int_pllp_pll1 I = 0.00000628319 * tanh(time / 1e-9) * V(int_pllf_pll1)
+C_pll_phi_pll1 int_pllp_pll1 0 1u
+R_pll_phi_pll1 int_pllp_pll1 0 1G
+B_pll_vco_pll1 int_pllv_pll1 0 V = 5 * (0.5 + 0.5 * tanh(10 * sin(V(int_pllp_pll1))))
+R_pll_vco_pll1 int_pllv_pll1 N2 100
+R_r_lf N3 N4 10000
+C_c_lf N4 0 1e-7
+R_scope_ch1_scope1 N1 0 1G
+R_scope_ch2_scope1 N2 0 1G
+.save all
+.op
+.end
+"
+`;
+
+exports[`the netlist each preset writes > pllSynthesizer: transient 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00025 0.0005)
+R_pll_ref_pll1 N1 0 10MEG
+R_pll_sig_pll1 N2 0 10MEG
+R_pll_vin_pll1 N4 0 10MEG
+B_pll_pc_pll1 int_pllpc_pll1 0 V = 5 * (0.5 - 0.5 * (tanh(20 * ((V(N1) - V(0)) - 2.5))) * (tanh(20 * ((V(N2) - V(0)) - 2.5))))
+R_pll_pc_pll1 int_pllpc_pll1 N3 1k
+B_pll_f_pll1 int_pllf_pll1 0 V = (5000 - 0.5 * ((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4)))) + sqrt((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4))))^2 + 1e-4)))
+R_pll_f_pll1 int_pllf_pll1 0 1G
+B_pll_phi_pll1 0 int_pllp_pll1 I = 0.00000628319 * tanh(time / 1e-9) * V(int_pllf_pll1)
+C_pll_phi_pll1 int_pllp_pll1 0 1u
+R_pll_phi_pll1 int_pllp_pll1 0 1G
+B_pll_vco_pll1 int_pllv_pll1 0 V = 5 * (0.5 + 0.5 * tanh(10 * sin(V(int_pllp_pll1))))
+R_pll_vco_pll1 int_pllv_pll1 N2 100
+R_r_lf N3 N4 10000
+C_c_lf N4 0 1e-7
+R_scope_ch1_scope1 N1 0 1G
+R_scope_ch2_scope1 N2 0 1G
+.save all
+.tran 1m 0.02s
+.end
+"
+`;
+
+exports[`the netlist each preset writes > pllSynthesizer: transient, as an HIL slice 1`] = `
+"Circuit Simulation
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00025 0.0005)
+R_pll_ref_pll1 N1 0 10MEG
+R_pll_sig_pll1 N2 0 10MEG
+R_pll_vin_pll1 N4 0 10MEG
+B_pll_pc_pll1 int_pllpc_pll1 0 V = 5 * (0.5 - 0.5 * (tanh(20 * ((V(N1) - V(0)) - 2.5))) * (tanh(20 * ((V(N2) - V(0)) - 2.5))))
+R_pll_pc_pll1 int_pllpc_pll1 N3 1k
+B_pll_f_pll1 int_pllf_pll1 0 V = (5000 - 0.5 * ((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4)))) + sqrt((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4))))^2 + 1e-4)))
+R_pll_f_pll1 int_pllf_pll1 0 1G
+B_pll_phi_pll1 0 int_pllp_pll1 I = 0.00000628319 * tanh(time / 1e-9) * V(int_pllf_pll1)
+C_pll_phi_pll1 int_pllp_pll1 0 1u
+R_pll_phi_pll1 int_pllp_pll1 0 1G
+B_pll_vco_pll1 int_pllv_pll1 0 V = 5 * (0.5 + 0.5 * tanh(10 * sin(V(int_pllp_pll1))))
+R_pll_vco_pll1 int_pllv_pll1 N2 100
+R_r_lf N3 N4 10000
+C_c_lf N4 0 1e-7
+R_scope_ch1_scope1 N1 0 1G
+R_scope_ch2_scope1 N2 0 1G
+.save all
+.ic V(n1)=1.250000
+.tran 0.05m 0.04s 0 0.05m uic
+.end
+"
+`;
+
 exports[`the netlist each preset writes > portedSpeaker: AC sweep 1`] = `
 "Circuit Simulation
 V_vpos N1 0 DC 12 AC 1
@@ -3904,6 +4541,115 @@ R_shunt_NC_scope1_ch2 NC_scope1_ch2 0 1G
 .save all
 .ic V(n1)=1.250000
 .tran 800n 0.04s 0 800n uic
+.end
+"
+`;
+
+exports[`the netlist each preset writes > regulated5vSupply: AC sweep 1`] = `
+"Circuit Simulation
+V_ac1 N1 N2 SINE(0 12 60) AC 1
+D_br1_br1 N1 N3 BRIDGE_D_br1
+D_br2_br1 N2 N3 BRIDGE_D_br1
+D_br3_br1 0 N1 BRIDGE_D_br1
+D_br4_br1 0 N2 BRIDGE_D_br1
+.model BRIDGE_D_br1 D(IS=1e-14 RS=0.1 N=1)
+C_c_bulk N3 0 0.00047
+R_vreg_bleed_reg1 N3 0 100MEG
+B_vreg_h_reg1 int_vrh_reg1 0 V = 0.5 * (((V(N3) - V(0)) - 2) + sqrt(((V(N3) - V(0)) - 2)^2 + 1e-4))
+R_vreg_h_reg1 int_vrh_reg1 0 1G
+B_vreg_r_reg1 int_vrr_reg1 0 V = 0.5 * (5 + V(int_vrh_reg1) - sqrt((5 - V(int_vrh_reg1))^2 + 1e-4))
+R_vreg_r_reg1 int_vrr_reg1 0 1G
+B_vreg_v_reg1 int_vri_reg1 0 V = max(0, V(int_vrr_reg1) - 10 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-4))))
+V_vreg_s_reg1 int_vri_reg1 int_vrs_reg1 DC 0
+R_vreg_out_reg1 int_vrs_reg1 N4 0.05
+B_vreg_iin_reg1 N3 0 I = 0.005 * 0.5 * (1 + tanh(2 * ((V(N3) - V(0)) - 1))) + 0.5 * (I(V_vreg_s_reg1) + sqrt(I(V_vreg_s_reg1)^2 + 1e-12))
+R_r_load N4 0 100
+R_scope_ch1_scope1 N3 0 1G
+R_scope_ch2_scope1 N4 0 1G
+.save all
+.ac dec 20 10 100000
+.end
+"
+`;
+
+exports[`the netlist each preset writes > regulated5vSupply: operating point 1`] = `
+"Circuit Simulation
+V_ac1 N1 N2 SINE(0 12 60)
+D_br1_br1 N1 N3 BRIDGE_D_br1
+D_br2_br1 N2 N3 BRIDGE_D_br1
+D_br3_br1 0 N1 BRIDGE_D_br1
+D_br4_br1 0 N2 BRIDGE_D_br1
+.model BRIDGE_D_br1 D(IS=1e-14 RS=0.1 N=1)
+C_c_bulk N3 0 0.00047
+R_vreg_bleed_reg1 N3 0 100MEG
+B_vreg_h_reg1 int_vrh_reg1 0 V = 0.5 * (((V(N3) - V(0)) - 2) + sqrt(((V(N3) - V(0)) - 2)^2 + 1e-4))
+R_vreg_h_reg1 int_vrh_reg1 0 1G
+B_vreg_r_reg1 int_vrr_reg1 0 V = 0.5 * (5 + V(int_vrh_reg1) - sqrt((5 - V(int_vrh_reg1))^2 + 1e-4))
+R_vreg_r_reg1 int_vrr_reg1 0 1G
+B_vreg_v_reg1 int_vri_reg1 0 V = max(0, V(int_vrr_reg1) - 10 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-4))))
+V_vreg_s_reg1 int_vri_reg1 int_vrs_reg1 DC 0
+R_vreg_out_reg1 int_vrs_reg1 N4 0.05
+B_vreg_iin_reg1 N3 0 I = 0.005 * 0.5 * (1 + tanh(2 * ((V(N3) - V(0)) - 1))) + 0.5 * (I(V_vreg_s_reg1) + sqrt(I(V_vreg_s_reg1)^2 + 1e-12))
+R_r_load N4 0 100
+R_scope_ch1_scope1 N3 0 1G
+R_scope_ch2_scope1 N4 0 1G
+.save all
+.op
+.end
+"
+`;
+
+exports[`the netlist each preset writes > regulated5vSupply: transient 1`] = `
+"Circuit Simulation
+V_ac1 N1 N2 SINE(0 12 60)
+D_br1_br1 N1 N3 BRIDGE_D_br1
+D_br2_br1 N2 N3 BRIDGE_D_br1
+D_br3_br1 0 N1 BRIDGE_D_br1
+D_br4_br1 0 N2 BRIDGE_D_br1
+.model BRIDGE_D_br1 D(IS=1e-14 RS=0.1 N=1)
+C_c_bulk N3 0 0.00047
+R_vreg_bleed_reg1 N3 0 100MEG
+B_vreg_h_reg1 int_vrh_reg1 0 V = 0.5 * (((V(N3) - V(0)) - 2) + sqrt(((V(N3) - V(0)) - 2)^2 + 1e-4))
+R_vreg_h_reg1 int_vrh_reg1 0 1G
+B_vreg_r_reg1 int_vrr_reg1 0 V = 0.5 * (5 + V(int_vrh_reg1) - sqrt((5 - V(int_vrh_reg1))^2 + 1e-4))
+R_vreg_r_reg1 int_vrr_reg1 0 1G
+B_vreg_v_reg1 int_vri_reg1 0 V = max(0, V(int_vrr_reg1) - 10 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-4))))
+V_vreg_s_reg1 int_vri_reg1 int_vrs_reg1 DC 0
+R_vreg_out_reg1 int_vrs_reg1 N4 0.05
+B_vreg_iin_reg1 N3 0 I = 0.005 * 0.5 * (1 + tanh(2 * ((V(N3) - V(0)) - 1))) + 0.5 * (I(V_vreg_s_reg1) + sqrt(I(V_vreg_s_reg1)^2 + 1e-12))
+R_r_load N4 0 100
+R_scope_ch1_scope1 N3 0 1G
+R_scope_ch2_scope1 N4 0 1G
+.save all
+.tran 1m 0.05s 0 833.3u
+.end
+"
+`;
+
+exports[`the netlist each preset writes > regulated5vSupply: transient, as an HIL slice 1`] = `
+"Circuit Simulation
+V_ac1 N1 N2 SINE(0 12 60)
+D_br1_br1 N1 N3 BRIDGE_D_br1
+D_br2_br1 N2 N3 BRIDGE_D_br1
+D_br3_br1 0 N1 BRIDGE_D_br1
+D_br4_br1 0 N2 BRIDGE_D_br1
+.model BRIDGE_D_br1 D(IS=1e-14 RS=0.1 N=1)
+C_c_bulk N3 0 0.00047
+R_vreg_bleed_reg1 N3 0 100MEG
+B_vreg_h_reg1 int_vrh_reg1 0 V = 0.5 * (((V(N3) - V(0)) - 2) + sqrt(((V(N3) - V(0)) - 2)^2 + 1e-4))
+R_vreg_h_reg1 int_vrh_reg1 0 1G
+B_vreg_r_reg1 int_vrr_reg1 0 V = 0.5 * (5 + V(int_vrh_reg1) - sqrt((5 - V(int_vrh_reg1))^2 + 1e-4))
+R_vreg_r_reg1 int_vrr_reg1 0 1G
+B_vreg_v_reg1 int_vri_reg1 0 V = max(0, V(int_vrr_reg1) - 10 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-4))))
+V_vreg_s_reg1 int_vri_reg1 int_vrs_reg1 DC 0
+R_vreg_out_reg1 int_vrs_reg1 N4 0.05
+B_vreg_iin_reg1 N3 0 I = 0.005 * 0.5 * (1 + tanh(2 * ((V(N3) - V(0)) - 1))) + 0.5 * (I(V_vreg_s_reg1) + sqrt(I(V_vreg_s_reg1)^2 + 1e-12))
+R_r_load N4 0 100
+R_scope_ch1_scope1 N3 0 1G
+R_scope_ch2_scope1 N4 0 1G
+.save all
+.ic V(n1)=1.250000
+.tran 0.05m 0.04s 0 0.05m uic
 .end
 "
 `;

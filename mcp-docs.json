@@ -85,7 +85,7 @@
   "schema": {
     "nodeFields": {
       "id": "string — unique component identifier",
-      "type": "string — component type (resistor, capacitor, inductor, diode, zener, led, switch, multimeter, scope, speaker, microphone, npn, pnp, nmos, pmos, voltage, currentsource, acvoltage, signalgen, ground, mcu, heltec_v4, sevenseg, potentiometer, opamp, timer555, transformer, dff, ldr, junction, and, or, not, nand, nor, xor, jumper, pinheader, via, mountinghole, cutout, netlabel, powerrail, dcmotor, stepper, stepdriver, hbridge, fuse, meshsignal)",
+      "type": "string — component type (resistor, capacitor, inductor, diode, zener, led, switch, multimeter, scope, speaker, microphone, npn, pnp, nmos, pmos, voltage, currentsource, acvoltage, signalgen, ground, mcu, heltec_v4, sevenseg, potentiometer, opamp, timer555, transformer, dff, ldr, junction, and, or, not, nand, nor, xor, jumper, pinheader, via, mountinghole, cutout, netlabel, powerrail, dcmotor, stepper, stepdriver, hbridge, fuse, meshsignal, rf_source, antenna_tx, varcap, varactor, crystal, tline, njf, pjf, rf_mixer, pll, vco, comparator, vreg, analog_switch, relay, optocoupler, bridge_rect, scr, triac, tvs, counter, shift_reg, bcd_decoder, schmitt_inv, jk_ff, clock, piezo, servo, thermistor, photodiode, rgb_led)",
       "position": {
         "x": "number — X position on canvas",
         "y": "number — Y position on canvas"
@@ -296,6 +296,145 @@
         "lo_in",
         "if_out",
         "gnd"
+      ],
+      "pll": [
+        "ref",
+        "sig_in",
+        "vco_in",
+        "pc_out",
+        "vco_out",
+        "gnd"
+      ],
+      "vco": [
+        "vctrl",
+        "out",
+        "gnd"
+      ],
+      "comparator": [
+        "in_pos",
+        "in_neg",
+        "vcc",
+        "vee",
+        "out"
+      ],
+      "vreg": [
+        "in",
+        "gnd",
+        "out"
+      ],
+      "analog_switch": [
+        "in",
+        "out",
+        "ctrl",
+        "gnd"
+      ],
+      "relay": [
+        "coil_pos",
+        "coil_neg",
+        "com",
+        "no",
+        "nc"
+      ],
+      "optocoupler": [
+        "anode",
+        "cathode",
+        "collector",
+        "emitter"
+      ],
+      "bridge_rect": [
+        "ac1",
+        "ac2",
+        "pos",
+        "neg"
+      ],
+      "scr": [
+        "anode",
+        "cathode",
+        "gate"
+      ],
+      "triac": [
+        "mt1",
+        "mt2",
+        "gate"
+      ],
+      "tvs": [
+        "anode",
+        "cathode"
+      ],
+      "counter": [
+        "clk",
+        "rst",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "rco"
+      ],
+      "shift_reg": [
+        "ser",
+        "srclk",
+        "rclk",
+        "rst",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "q4",
+        "q5",
+        "q6",
+        "q7"
+      ],
+      "bcd_decoder": [
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g"
+      ],
+      "schmitt_inv": [
+        "in1",
+        "out"
+      ],
+      "jk_ff": [
+        "j",
+        "clk",
+        "k",
+        "clr",
+        "q",
+        "qbar"
+      ],
+      "clock": [
+        "out",
+        "gnd"
+      ],
+      "piezo": [
+        "pos",
+        "neg"
+      ],
+      "servo": [
+        "vcc",
+        "gnd",
+        "pwm"
+      ],
+      "thermistor": [
+        "in",
+        "out"
+      ],
+      "photodiode": [
+        "anode",
+        "cathode"
+      ],
+      "rgb_led": [
+        "r",
+        "g",
+        "b",
+        "common"
       ],
       "and": [
         "in1",
@@ -624,7 +763,8 @@
           "behaviour": "Blows after i2t/(I² − rating²) seconds and stays blown across slices and continued runs until Reset. After a Run, data.blown says whether it went."
         },
         "switch": {
-          "isOpen": "boolean — true = open (1e12 Ω), false = closed (0.01 Ω). Defaults to true (open) if omitted."
+          "switchType": "'spst' | 'spdt' | 'momentary' (default 'spst'). In 'spdt' mode, 'in' is COM, 'nc' is normally-closed, and 'out' is normally-open.",
+          "isOpen": "boolean — true = open (or COM→NC in spdt, 1e12 Ω), false = closed (or COM→NO in spdt, 0.01 Ω). Defaults to true (open) if omitted."
         },
         "signalgen": {
           "waveform": "'sine' | 'square' | 'triangle' | 'sawtooth' | 'pulse' (default 'sine')",
@@ -640,8 +780,13 @@
           "v_drop": "number — forward voltage drop in V (default 0.7; use ~0.3 for Schottky)"
         },
         "digitalLogic": {
-          "types": "and, or, nand, nor, xor, not, dff",
-          "behaviour": "Idealized 0V/5V CMOS behavioral models (input threshold ~1.5V–2.5V, 50Ω output impedance). dff is a rising-edge master-slave D flip-flop with regenerative static latch hold. On PCB, logic gates and dff map to DIP-14 packages (pin 14 VCC, pin 7 GND)."
+          "types": "and, or, nand, nor, xor, not, dff, schmitt_inv",
+          "parameters": {
+            "icFamily": "'74hc' | 'cd4000' | '74lvc1g' (default '74hc'; '74lvc1g' SOT-23-5 single-gate SMD is supported on gates and schmitt_inv, not dff)",
+            "vccNet": "string (optional) — override the PCB power rail net name for the auto-packed IC",
+            "gndNet": "string (optional) — override the PCB ground rail net name for the auto-packed IC"
+          },
+          "behaviour": "Idealized 0V/5V CMOS behavioral models (input threshold ~1.5V–2.5V, 50Ω output impedance). dff is a rising-edge master-slave D flip-flop with regenerative static latch hold. On PCB, logic gates and dff auto-pack into multi-gate 74HC/CD4000 DIP-14/SOIC-14 packages (pin 14 VCC, pin 7 GND) or single-gate 74LVC1G SOT-23-5 packages."
         },
         "speaker": {
           "driverModel": "unset (default): an 8Ω resistor, exactly as before. 'thiele-small': a moving-coil driver built on the same transducer primitive (one phase, coupling Bl, the cone as a linear shaft with a suspension spring) plus an acoustic box",
@@ -677,6 +822,199 @@
         "channels": "joint:<name>.force, .force.cos(w), .force.sin(w), .armature, .damping (in); joint:<name>.pos/.vel/.inertia/.load (out); actuator:<name> (in); actuator:<name>.force (out); body:<name>.x/.y/.z/.contacts (out); body:<name>.cavityVolume (m³), .portLength, .portRadius (m) (out, once the body's cavity is measured in Mesh).",
         "speakers": "Bind a Thiele-Small speaker's boxVolume, portLength and portRadius to a body's measured cavity channels in the inspector; they are read when bound and whenever Mesh links. Unlinked, Mesh's 'Measure cavity' can open Volt with the measurement in the URL fragment (#v=1&cavity=<m³>&body=<name>&portLength=&portRadius=), which the speaker inspector offers to apply."
       }
+      },
+      "capacitor": {
+        "description": "Linear capacitor (non-polarized ceramic/film or polarized electrolytic symbol and radial PCB footprint).",
+        "parameters": {
+          "label": "string — capacitance with SI suffix (e.g. '100n', '10u', '470u')",
+          "capacitance": "number (optional) — capacitance in Farads",
+          "polarized": "boolean — true renders a polarized electrolytic schematic symbol (+ plate and curved negative plate) and uses a polarized electrolytic footprint on PCB (default false)"
+        }
+      },
+      "pll": {
+        "description": "CD4046-style Phase-Locked Loop with selectable XOR (Type I) or PFD (Type II) phase detector, integrated VCO, and optional ÷N feedback divider.",
+        "parameters": {
+          "pdMode": "'xor' | 'pfd' — phase detector mode (default 'xor')",
+          "fMin": "number — VCO minimum frequency at vco_in = 0V in Hz (default 500)",
+          "fMax": "number — VCO maximum frequency at vco_in = vdd in Hz (default 5000)",
+          "divideN": "number — integer feedback divider ratio N >= 1 (default 1)",
+          "vdd": "number — supply / logic high voltage in V (default 5)"
+        }
+      },
+      "vco": {
+        "description": "Voltage-Controlled Oscillator with linear Kvco frequency modulation.",
+        "parameters": {
+          "fCenter": "number — center frequency at vctrl = 0V in Hz (default 1000)",
+          "kvco": "number — tuning sensitivity in Hz/V (default 500)",
+          "fMin": "number — lower frequency clamp in Hz (default 10)",
+          "fMax": "number — upper frequency clamp in Hz (default 100000)",
+          "vcoWaveform": "'sine' | 'square' — output waveform (default 'sine')",
+          "amplitude": "number — peak output amplitude in V (default 2.5)",
+          "dcOffset": "number — output DC offset in V (default 2.5)"
+        }
+      },
+      "comparator": {
+        "description": "Analog voltage comparator with configurable output stage and hysteresis (LM393, LM339, TLV3501, Ideal).",
+        "parameters": {
+          "model": "'lm393' | 'lm339' | 'tlv3501' | 'ideal' (default 'lm393')",
+          "outputStage": "'open-collector' | 'push-pull' — open-collector requires an external pull-up resistor to VCC (default 'open-collector' for lm393/lm339, 'push-pull' for tlv3501/ideal)",
+          "hysteresisMv": "number — input hysteresis in mV (default 5)",
+          "vHigh": "number — fallback output high voltage in V if VCC is unconnected (default 5)"
+        }
+      },
+      "vreg": {
+        "description": "3-terminal linear voltage regulator with dropout and current limiting (7805, 7812, AMS1117-3.3, LM317, Custom).",
+        "parameters": {
+          "regModel": "'7805' | '7812' | 'ams1117_3v3' | 'lm317' | 'custom' (default '7805')",
+          "vOut": "number — regulated output voltage in V, or 1.25V reference voltage for lm317 (default 5)",
+          "vDropout": "number — minimum Vin - Vout dropout headroom in V (default 2.0)",
+          "iLimit": "number — output current limit in A (default 1.0)"
+        }
+      },
+      "analog_switch": {
+        "description": "CD4066-style bilateral CMOS analog switch controlled by EN (ctrl) relative to GND.",
+        "parameters": {
+          "rOn": "number — closed-channel on-resistance in ohms (default 50)",
+          "rOff": "number — open-channel off-resistance in ohms (default 1e9)",
+          "vThreshold": "number — control enable threshold voltage in V (default 2.5)"
+        }
+      },
+      "relay": {
+        "description": "Electromechanical SPDT relay with isolated coil (coil_pos/coil_neg) and changeover contacts (com/nc/no) with pull-in/drop-out hysteresis.",
+        "parameters": {
+          "coilR": "number — coil winding resistance in ohms (default 100)",
+          "vPullIn": "number — coil pull-in threshold voltage in V (default 3.5)",
+          "vDropOut": "number — coil drop-out release voltage in V (default 1.5)",
+          "contactR": "number — closed contact resistance in ohms (default 0.05)"
+        }
+      },
+      "optocoupler": {
+        "description": "Phototransistor optoisolator (PC817, 4N25, 4N35, TLP521) with galvanic isolation between input LED (anode/cathode) and output transistor (collector/emitter).",
+        "parameters": {
+          "optoModel": "'PC817' | '4N25' | '4N35' | 'TLP521' | 'custom' (default 'PC817')",
+          "ctr": "number — current transfer ratio in percent (default 100)",
+          "vLed": "number — input LED forward voltage drop in V (default 1.2)"
+        }
+      },
+      "bridge_rect": {
+        "description": "Full-wave 4-diode bridge rectifier converting AC inputs (ac1/ac2) to DC outputs (pos/neg).",
+        "parameters": {
+          "v_drop": "number — per-diode forward voltage drop in V (default 0.7)"
+        }
+      },
+      "scr": {
+        "description": "Silicon Controlled Rectifier (unidirectional latching thyristor: anode, cathode, gate).",
+        "parameters": {
+          "vGateTrigger": "number — gate-to-cathode trigger voltage in V (default 0.8)",
+          "iHoldMa": "number — minimum holding current to stay latched in mA (default 10)",
+          "rOn": "number — latched on-state resistance in ohms (default 0.2)"
+        }
+      },
+      "triac": {
+        "description": "Bidirectional AC latching thyristor (mt1, mt2, gate) that conducts in both quadrants when triggered.",
+        "parameters": {
+          "vGateTrigger": "number — gate trigger voltage in V (default 0.8)",
+          "iHoldMa": "number — minimum holding current to stay latched in mA (default 10)",
+          "rOn": "number — latched on-state resistance in ohms (default 0.2)"
+        }
+      },
+      "tvs": {
+        "description": "Transient Voltage Suppressor (TVS) ESD clamp diode (anode/cathode).",
+        "parameters": {
+          "vClamp": "number — reverse breakdown / clamp voltage in V (default 5.6)",
+          "bidirectional": "boolean — true clamps symmetrically at ±vClamp, false clamps forward at ~0.7V and reverse at vClamp (default false)"
+        }
+      },
+      "counter": {
+        "description": "Synchronous 4-bit rising-edge counter (CLK, RST -> Q0..Q3, RCO) with configurable modulus.",
+        "parameters": {
+          "modulus": "number — count modulus from 2 to 16 (default 16 for binary, 10 for decade)",
+          "vdd": "number — logic high output voltage in V (default 5)"
+        }
+      },
+      "shift_reg": {
+        "description": "74HC595-style 8-bit serial-in parallel-out (SIPO) shift register (SER, SRCLK, RCLK, RST -> Q0..Q7).",
+        "parameters": {
+          "vdd": "number — logic high output voltage in V (default 5)"
+        }
+      },
+      "bcd_decoder": {
+        "description": "CD4511-style 4-bit BCD to 7-segment active-high decoder (B0..B3 -> a..g; blanks 10..15).",
+        "parameters": {
+          "vdd": "number — logic high output voltage in V (default 5)"
+        }
+      },
+      "schmitt_inv": {
+        "description": "74HC14 / CD40106-style Schmitt Trigger inverter with hysteresis (in1 -> out).",
+        "parameters": {
+          "vThresholdHigh": "number — upper rising threshold Vth+ in V (default 3.0)",
+          "vThresholdLow": "number — lower falling threshold Vth- in V (default 1.5)",
+          "vdd": "number — logic high output voltage in V (default 5)",
+          "icFamily": "'74hc' | 'cd4000' | '74lvc1g' — PCB IC family (default '74hc')",
+          "vccNet": "string (optional) — override PCB VCC net",
+          "gndNet": "string (optional) — override PCB GND net"
+        }
+      },
+      "jk_ff": {
+        "description": "Rising-edge triggered JK flip-flop with active-high async clear (J, CLK, K, CLR -> Q, Qbar).",
+        "parameters": {
+          "vdd": "number — logic high output voltage in V (default 5)"
+        }
+      },
+      "clock": {
+        "description": "Digital clock pulse source or manual logic toggle (out, gnd).",
+        "parameters": {
+          "frequency": "number — clock frequency in Hz when manualMode is false (default 1000)",
+          "dutyCycle": "number — duty cycle percent 0..100 (default 50)",
+          "vHigh": "number — logic high output voltage in V (default 5)",
+          "manualMode": "boolean — true outputs constant DC logicHigh level instead of a clock pulse (default false)",
+          "logicHigh": "boolean — logic state when manualMode is true (default false)"
+        }
+      },
+      "piezo": {
+        "description": "Piezoelectric transducer modelled as a Butterworth-Van Dyke (BVD) resonant crystal (passive), DC buzzer (active), or mechanical knock/vibration sensor with real-time Web Audio playback.",
+        "parameters": {
+          "piezoMode": "'passive' | 'active' — BVD transducer/sensor vs DC-driven buzzer (default 'passive')",
+          "resonantFreq": "number — resonant frequency in Hz (default 2700)",
+          "capacitanceNf": "number — static capacitance Cp in nF for passive mode (default 20)",
+          "vThreshold": "number — DC turn-on voltage threshold in V for active mode (default 2.5)",
+          "sensorMode": "'none' | 'tap' | 'vibration' — mechanical excitation source in passive mode; suppresses looping Web Audio when not 'none' (default 'none')",
+          "tapVoltage": "number — peak mechanical excitation voltage in V (default 3)",
+          "tapTimeMs": "number — knock impulse time in ms when sensorMode is 'tap' (default 10)",
+          "vibrationFreq": "number — continuous vibration frequency in Hz when sensorMode is 'vibration' (default 200)",
+          "voltageScale": "number — full-scale audio reference voltage in V (default 5)",
+          "muted": "boolean — mute browser Web Audio output (default false)"
+        }
+      },
+      "servo": {
+        "description": "Hobby RC servo motor (vcc, gnd, pwm) that decodes 50 Hz PWM pulse widths into an animated horn angle (0°–180°).",
+        "parameters": {
+          "minPulseMs": "number — pulse width in ms corresponding to 0° (default 1.0)",
+          "maxPulseMs": "number — pulse width in ms corresponding to 180° (default 2.0)"
+        }
+      },
+      "thermistor": {
+        "description": "NTC or PTC temperature-sensitive resistor using the Beta parameter equation.",
+        "parameters": {
+          "thermistorType": "'ntc' | 'ptc' (default 'ntc')",
+          "r25": "number — nominal resistance at 25°C in ohms (default 10000)",
+          "beta": "number — Beta material constant in Kelvin (default 3950)",
+          "temperatureC": "number — ambient temperature in °C, -40..150 (default 25)"
+        }
+      },
+      "photodiode": {
+        "description": "Silicon photodiode with reverse-biased photocurrent source proportional to light exposure (anode, cathode).",
+        "parameters": {
+          "lightLevel": "number — normalized light exposure 0.0..1.0 (default 0.5)",
+          "lightSensitivity": "number — photocurrent at 100% light in µA (default 100)",
+          "darkCurrentNa": "number — dark leakage current in nA (default 10)"
+        }
+      },
+      "rgb_led": {
+        "description": "4-pin RGB LED (r, g, b, common) with per-channel forward drops (R≈2.0V, G≈3.0V, B≈3.2V) and live color mixing.",
+        "parameters": {
+          "common": "'cathode' | 'anode' — common pin polarity (default 'cathode')"
+        }
       }
     },
     "probeMode": {

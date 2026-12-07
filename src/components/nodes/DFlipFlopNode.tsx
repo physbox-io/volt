@@ -4,13 +4,17 @@ import type { Node, NodeProps } from '@xyflow/react';
 import type { BaseNodeData } from '../../types/nodes';
 import { SchematicLabel } from './schematic';
 import { useDesignator } from './designatorContext';
+import { LogicGateProperties } from './LogicGateProperties';
 
-export function DFlipFlopProperties(_props: NodePropertiesProps) {
+export function DFlipFlopProperties(props: NodePropertiesProps) {
   return (
-    <div className="mb-3 p-2.5 bg-indigo-50 dark:bg-slate-800/40 border border-indigo-100 dark:border-slate-800 rounded-lg text-xs text-indigo-900 dark:text-indigo-200 shadow-sm leading-relaxed">
-      <strong className="block mb-1 text-[11px] font-bold text-indigo-950 dark:text-indigo-150 uppercase tracking-wider">D Flip-Flop</strong>
-      Rising-edge triggered. Samples the D input and sets Q accordingly on each positive edge of CLK.
-    </div>
+    <>
+      <div className="mb-3 p-2.5 bg-indigo-50 dark:bg-slate-800/40 border border-indigo-100 dark:border-slate-800 rounded-lg text-xs text-indigo-900 dark:text-indigo-200 shadow-sm leading-relaxed">
+        <strong className="block mb-1 text-[11px] font-bold text-indigo-950 dark:text-indigo-150 uppercase tracking-wider">D Flip-Flop</strong>
+        Rising-edge triggered. Samples the D input and sets Q accordingly on each positive edge of CLK.
+      </div>
+      <LogicGateProperties {...props} />
+    </>
   );
 }
 

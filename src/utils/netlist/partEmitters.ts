@@ -41,6 +41,27 @@ import { tline } from './parts/tline';
 import { antennaTx } from './parts/rfLoad';
 import { njf, pjf } from './parts/jfet';
 import { rfMixer } from './parts/rfMixer';
+import { pll } from './parts/pll';
+import { vco } from './parts/vco';
+import { comparator } from './parts/comparator';
+import { vreg } from './parts/vreg';
+import { analogSwitch } from './parts/analogSwitch';
+import { relay } from './parts/relay';
+import { optocoupler } from './parts/optocoupler';
+import { bridgeRect } from './parts/bridgeRect';
+import { scr, triac } from './parts/thyristor';
+import { tvs } from './parts/tvs';
+import { counter } from './parts/counter';
+import { shiftReg } from './parts/shiftReg';
+import { bcdDecoder } from './parts/bcdDecoder';
+import { schmittInv } from './parts/schmitt';
+import { jkff } from './parts/jkff';
+import { clockSource } from './parts/clockSource';
+import { piezo } from './parts/piezo';
+import { servo } from './parts/servo';
+import { thermistor } from './parts/thermistor';
+import { photodiode } from './parts/photodiode';
+import { rgbLed } from './parts/rgbLed';
 
 /**
  * How each part type reaches SPICE, by `node.type`. A new part is a file in
@@ -100,4 +121,26 @@ export const partEmitters: Record<string, PartEmitter> = {
   njf,
   pjf,
   rf_mixer: rfMixer,
+  pll,
+  vco,
+  comparator,
+  vreg,
+  analog_switch: analogSwitch,
+  relay,
+  optocoupler,
+  bridge_rect: bridgeRect,
+  scr,
+  triac,
+  tvs,
+  counter,
+  shift_reg: shiftReg,
+  bcd_decoder: bcdDecoder,
+  schmitt_inv: schmittInv,
+  jk_ff: jkff,
+  clock: clockSource,
+  piezo,
+  servo,
+  thermistor,
+  photodiode,
+  rgb_led: rgbLed,
 };

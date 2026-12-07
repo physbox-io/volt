@@ -1509,7 +1509,7 @@ Serial.println("CC1101 Initialized ready for RF TX/RX");
       { id: 'e-rload-gnd', source: 'r_load', target: 'gnd1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
       { id: 'e-scope-gnd', source: 'scope1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
     ],
-    noteCard: `# 200 kHz AM Envelope Receiver 📻\n\nEnd-to-end AM radio receiver: **200 kHz AM RF Source** (1 kHz audio + adjustable noise floor) → **Tuned LC Tank** (1 mH + Variable Capacitor) → **1N34A Germanium Detector** → **RC Envelope Filter** → **Scope**.\n\n### Try:\n- Adjust **Noise Floor** or **Signal Level** on the RF Source and re-run to watch the 1 kHz audio emerge from static.\n- Sweep **Variable Capacitor** position to detune/tune the 200 kHz LC tank.`
+    noteCard: `# 200 kHz AM Envelope Receiver 📻\n\n### When you hit Play:\n- **Scope Ch1** shows the demodulated **1 kHz audio sine wave** recovered by the 1N34A germanium diode and RC envelope filter from the 200 kHz AM carrier.\n\n### Try:\n- Adjust **Noise Floor** or **Signal Level** on the RF Source and re-run to watch the 1 kHz audio emerge from static.\n- Sweep **Variable Capacitor** position to detune/tune the 200 kHz LC tank.`
   },
 
   colpittsAmTransmitter: {
@@ -1552,7 +1552,7 @@ Serial.println("CC1101 Initialized ready for RF TX/RX");
       { id: 'e-ant-gnd', source: 'ant1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
       { id: 'e-scope-gnd', source: 'scope1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
     ],
-    noteCard: `# 500 kHz Colpitts RF Oscillator 📡\n\nSelf-starting common-base Colpitts LC oscillator using a **2N3904** BJT, **100 µH** inductor, and split **2 nF / 2 nF** capacitive feedback ($C_{\\text{eq}} = 1\\text{ nF}$, $f_0 \\approx 503\\text{ kHz}$), driving a **50 Ω TX Antenna** load.`
+    noteCard: `# 500 kHz Colpitts RF Oscillator 📡\n\n### When you hit Play:\n- **Scope Ch1** shows the self-starting **~503 kHz RF sine wave** growing from startup into steady oscillation across the **50 Ω TX Antenna** load.\n- **50 Ω TX** displays the live RF output power (dBm/mW) and VSWR.\n\n### Try:\n- Toggle **FFT** on the scope to inspect the 503 kHz fundamental and harmonics.\n- Change \`C1\` / \`C2\` or \`L1\` (100 µH) to shift the oscillation frequency.`
   },
 
   fm108FrontEnd: {
@@ -1588,7 +1588,7 @@ Serial.println("CC1101 Initialized ready for RF TX/RX");
       { id: 'e-ct-gnd', source: 'c_tank', target: 'gnd1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
       { id: 'e-scope-gnd', source: 'scope1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
     ],
-    noteCard: `# 108 MHz FM Front-End Tuned Filter 📻\n\nVHF broadcast FM (108.00 MHz) RF source + noise floor feeding a high-Q 108 MHz LC tank ($L = 100\\text{ nH}, C = 21.7\\text{ pF}$).\n\n### Try:\n- Run an **AC Sweep** from 80 MHz to 140 MHz to measure peak frequency, -3 dB bandwidth, and loaded Q.\n- Run a **5 µs transient + FFT** to inspect the 108 MHz FM spectrum.`
+    noteCard: `# 108 MHz FM Front-End Tuned Filter 📻\n\n### When you hit Play:\n- **Scope Ch1** shows the **108 MHz FM carrier** filtered cleanly through the high-Q LC tank ($L = 100\\text{ nH}, C = 21.7\\text{ pF}$), rejecting out-of-band noise.\n\n### Try:\n- Turn on **FFT** on the scope to see the 108 MHz FM spectrum peak above the noise floor.\n- Run an **AC Sweep** (80–140 MHz) to measure center frequency, -3 dB bandwidth, and loaded Q.`
   },
 
   qam1GhzMixer: {
@@ -1638,6 +1638,148 @@ Serial.println("CC1101 Initialized ready for RF TX/RX");
       { id: 'e-clpf-gnd', source: 'c_lpf', target: 'gnd1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
       { id: 'e-scope-gnd', source: 'scope1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
     ],
-    noteCard: `# 1 GHz 16-QAM Downconverter Mixer 🛰️\n\nDirect-conversion 1 GHz 16-QAM front-end (100 MSym/s) with an **on-PCB antenna** footprint, **1 GHz LO**, **RF Mixer**, and 159 MHz baseband low-pass filter.`
+    noteCard: `# 1 GHz 16-QAM Downconverter Mixer 🛰️\n\n### When you hit Play:\n- **Scope Ch1** shows the **baseband 16-QAM symbol steps** (at 100 MSym/s) after the **RF Mixer** multiplies the 1 GHz RF signal with the 1 GHz LO and the RC low-pass filter strips the 2 GHz sum product.\n\n### Try:\n- Detune the **1 GHz LO** slightly (e.g. 990 MHz) to watch the baseband turn into a 10 MHz IF beat.`
+  },
+
+  pllSynthesizer: {
+    name: 'PLL Frequency Synthesizer (CD4046)',
+    recommendedSimLength: 0.02,
+    nodes: [
+      { id: 'clk1', type: 'clock', position: { x: 80, y: 140 }, data: { label: '600Hz Ref', frequency: 600, vHigh: 5, dutyCycle: 50 } },
+      { id: 'pll1', type: 'pll', position: { x: 260, y: 140 }, data: { label: 'CD4046', pdMode: 'pfd', fMin: 200, fMax: 1600, divideN: 1, vdd: 5 } },
+      { id: 'r_lf', type: 'resistor', position: { x: 460, y: 100 }, data: { label: '10k', resistance: 10000 } },
+      { id: 'c_lf', type: 'capacitor', position: { x: 540, y: 180 }, data: { label: '470n', capacitance: 4.7e-7, orientation: 'vertical' } },
+      { id: 'scope1', type: 'scope', position: { x: 640, y: 120 }, data: { label: 'VCO & Ctrl' } },
+      { id: 'gnd1', type: 'ground', position: { x: 300, y: 340 }, data: { label: 'GND' } },
+    ],
+    edges: [
+      { id: 'e-clk-ref', source: 'clk1', target: 'pll1', sourceHandle: 'out', targetHandle: 'ref', type: 'smoothstep' },
+      { id: 'e-vco-sig', source: 'pll1', target: 'pll1', sourceHandle: 'vco_out', targetHandle: 'sig_in', type: 'smoothstep' },
+      { id: 'e-pc-rlf', source: 'pll1', target: 'r_lf', sourceHandle: 'pc_out', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-rlf-clf', source: 'r_lf', target: 'c_lf', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-rlf-vcoin', source: 'r_lf', target: 'pll1', sourceHandle: 'out', targetHandle: 'vco_in', type: 'smoothstep' },
+      { id: 'e-vco-ch1', source: 'pll1', target: 'scope1', sourceHandle: 'vco_out', targetHandle: 'ch1', type: 'smoothstep' },
+      { id: 'e-vcoin-ch2', source: 'r_lf', target: 'scope1', sourceHandle: 'out', targetHandle: 'ch2', type: 'smoothstep' },
+      { id: 'e-clk-gnd', source: 'clk1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-pll-gnd', source: 'pll1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-clf-gnd', source: 'c_lf', target: 'gnd1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-scp-gnd', source: 'scope1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+    ],
+    noteCard: `# PLL Frequency Synthesizer (CD4046) 🔒\n\n### When you hit Play:\n- **Scope Ch1 (yellow)** is the **locked 600 Hz VCO output** — the CD4046 Type-II PFD locks the VCO right onto the 600 Hz reference.\n- **Scope Ch2 (cyan)** is the **filtered VCO control voltage (\`vco_in\`)** settling near **~1.43 V** across the 10 kΩ / 470 nF loop filter (VCO range \`200–1600 Hz\`).\n\n### Try:\n- Change the **Clock** frequency between \`300 Hz\` and \`1400 Hz\` and re-run — watch **Ch2 (\`vco_in\`)** move up or down to track the new frequency while **Ch1** stays locked.\n- Change \`divideN\` on the PLL to \`2\` to synthesize **1.2 kHz** (\`vco_in\` rises to ~3.6 V).`
+  },
+
+  piezoBuzzer555: {
+    name: 'Piezo Buzzer Tone (Real Audio)',
+    recommendedSimLength: 0.25,
+    nodes: [
+      { id: 'clk1', type: 'clock', position: { x: 100, y: 160 }, data: { label: '2.7kHz', frequency: 2700, vHigh: 5, dutyCycle: 50 } },
+      { id: 'r1', type: 'resistor', position: { x: 260, y: 160 }, data: { label: '100', resistance: 100 } },
+      { id: 'bz1', type: 'piezo', position: { x: 420, y: 160 }, data: { label: '2.7kHz Piezo', piezoMode: 'passive', resonantFreq: 2700, capacitanceNf: 20 } },
+      { id: 'scope1', type: 'scope', position: { x: 580, y: 120 }, data: { label: 'Piezo Drive', tDiv: 0.2 } },
+      { id: 'gnd1', type: 'ground', position: { x: 340, y: 300 }, data: { label: 'GND' } },
+    ],
+    edges: [
+      { id: 'e-clk-r1', source: 'clk1', target: 'r1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-r1-bz', source: 'r1', target: 'bz1', sourceHandle: 'out', targetHandle: 'pos', type: 'smoothstep' },
+      { id: 'e-r1-ch1', source: 'r1', target: 'scope1', sourceHandle: 'out', targetHandle: 'ch1', type: 'smoothstep' },
+      { id: 'e-clk-gnd', source: 'clk1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-bz-gnd', source: 'bz1', target: 'gnd1', sourceHandle: 'neg', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-scp-gnd', source: 'scope1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+    ],
+    noteCard: `# Piezo Buzzer Tone (Real Audio) 🔔\n\n### When you hit Play:\n- **You'll hear a crisp 2.7 kHz piezo tone** synthesized in real time through your computer speakers from the passive Butterworth–Van Dyke piezo model.\n- **Scope Ch1** shows the 2.7 kHz drive voltage across the piezo disc (with slight capacitive rounding from its 20 nF capacitance and 100 Ω series resistor).\n\n### Try:\n- Shift the clock off resonance (e.g. 800 Hz) to hear the resonant filtering.\n- Switch the piezo to **Active** mode and drive it with plain 5V DC.`
+  },
+
+  piezoKnockDetector: {
+    name: 'Piezo Knock Sensor → LM393',
+    recommendedSimLength: 0.05,
+    nodes: [
+      { id: 'bz1', type: 'piezo', position: { x: 80, y: 160 }, data: { label: 'Knock Disc', piezoMode: 'passive', sensorMode: 'tap', tapVoltage: 4, tapTimeMs: 10, resonantFreq: 2700, muted: true } },
+      { id: 'r_bleed', type: 'resistor', position: { x: 200, y: 240 }, data: { label: '1M', resistance: 1e6, orientation: 'vertical' } },
+      { id: 'dz1', type: 'zener', position: { x: 270, y: 240 }, data: { label: '5.1V', zenerVoltage: 5.1, orientation: 'up' } },
+      { id: 'vref', type: 'voltage', position: { x: 220, y: 60 }, data: { label: '0.5V', voltage: 0.5 } },
+      { id: 'vcc', type: 'voltage', position: { x: 420, y: 40 }, data: { label: '5V', voltage: 5 } },
+      { id: 'cmp1', type: 'comparator', position: { x: 380, y: 160 }, data: { label: 'LM393', model: 'lm393', outputStage: 'open-collector', hysteresisMv: 10 } },
+      { id: 'r_pu', type: 'resistor', position: { x: 520, y: 100 }, data: { label: '1k', resistance: 1000, orientation: 'vertical' } },
+      { id: 'scope1', type: 'scope', position: { x: 600, y: 150 }, data: { label: 'Tap & Trigger' } },
+      { id: 'gnd1', type: 'ground', position: { x: 340, y: 360 }, data: { label: 'GND' } },
+    ],
+    edges: [
+      { id: 'e-bz-rb', source: 'bz1', target: 'r_bleed', sourceHandle: 'pos', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-bz-dz', source: 'bz1', target: 'dz1', sourceHandle: 'pos', targetHandle: 'cathode', type: 'smoothstep' },
+      { id: 'e-bz-cmp', source: 'bz1', target: 'cmp1', sourceHandle: 'pos', targetHandle: 'in_pos', type: 'smoothstep' },
+      { id: 'e-bz-ch1', source: 'bz1', target: 'scope1', sourceHandle: 'pos', targetHandle: 'ch1', type: 'smoothstep' },
+      { id: 'e-vref-cmp', source: 'vref', target: 'cmp1', sourceHandle: 'pos', targetHandle: 'in_neg', type: 'smoothstep' },
+      { id: 'e-vcc-cmp', source: 'vcc', target: 'cmp1', sourceHandle: 'pos', targetHandle: 'vcc', type: 'smoothstep' },
+      { id: 'e-vcc-rpu', source: 'vcc', target: 'r_pu', sourceHandle: 'pos', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-rpu-out', source: 'r_pu', target: 'cmp1', sourceHandle: 'out', targetHandle: 'out', type: 'smoothstep' },
+      { id: 'e-out-ch2', source: 'cmp1', target: 'scope1', sourceHandle: 'out', targetHandle: 'ch2', type: 'smoothstep' },
+      { id: 'e-bz-gnd', source: 'bz1', target: 'gnd1', sourceHandle: 'neg', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-rb-gnd', source: 'r_bleed', target: 'gnd1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-dz-gnd', source: 'dz1', target: 'gnd1', sourceHandle: 'anode', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-vref-gnd', source: 'vref', target: 'gnd1', sourceHandle: 'neg', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-vcc-gnd', source: 'vcc', target: 'gnd1', sourceHandle: 'neg', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-cmp-gnd', source: 'cmp1', target: 'gnd1', sourceHandle: 'vee', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-scp-gnd', source: 'scope1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+    ],
+    noteCard: `# Piezo Knock Sensor → LM393 🥁\n\n### When you hit Play:\n- **Scope Ch1** shows a **damped 2.7 kHz voltage spike** at $t = 10\\text{ ms}$ generated by the piezo disc's simulated mechanical knock (clamped by the 5.1 V Zener).\n- **Scope Ch2** shows the **LM393 open-collector comparator output** snapping from 0 V to 5 V (via the 1 kΩ pull-up) each time the knock pulse crosses the 0.5 V threshold.\n\n### Try:\n- Raise \`vref\` from 0.5 V to 2.0 V to make the knock detector less sensitive.\n- Switch the piezo's \`sensorMode\` from **Tap** to **Vibration** for continuous sensing.`
+  },
+
+  regulated5vSupply: {
+    name: '7805 Regulated 5V Power Supply',
+    recommendedSimLength: 0.05,
+    nodes: [
+      { id: 'ac1', type: 'acvoltage', position: { x: 80, y: 160 }, data: { label: '12V 60Hz', amplitude: 12, frequency: 60 } },
+      { id: 'br1', type: 'bridge_rect', position: { x: 240, y: 160 }, data: { label: 'Bridge', v_drop: 0.7 } },
+      { id: 'c_bulk', type: 'capacitor', position: { x: 380, y: 220 }, data: { label: '470u', capacitance: 470e-6, polarized: true, orientation: 'vertical' } },
+      { id: 'reg1', type: 'vreg', position: { x: 470, y: 150 }, data: { label: '7805', regModel: '7805', vOut: 5, vDropout: 2.0, iLimit: 1.0 } },
+      { id: 'r_load', type: 'resistor', position: { x: 600, y: 220 }, data: { label: '100', resistance: 100, orientation: 'vertical' } },
+      { id: 'scope1', type: 'scope', position: { x: 680, y: 120 }, data: { label: 'Unreg vs 5V' } },
+      { id: 'gnd1', type: 'ground', position: { x: 420, y: 340 }, data: { label: 'GND' } },
+    ],
+    edges: [
+      { id: 'e-ac-br1', source: 'ac1', target: 'br1', sourceHandle: 'pos', targetHandle: 'ac1', type: 'smoothstep' },
+      { id: 'e-ac-br2', source: 'ac1', target: 'br1', sourceHandle: 'neg', targetHandle: 'ac2', type: 'smoothstep' },
+      { id: 'e-br-c', source: 'br1', target: 'c_bulk', sourceHandle: 'pos', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-br-reg', source: 'br1', target: 'reg1', sourceHandle: 'pos', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-br-ch1', source: 'br1', target: 'scope1', sourceHandle: 'pos', targetHandle: 'ch1', type: 'smoothstep' },
+      { id: 'e-reg-rl', source: 'reg1', target: 'r_load', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-reg-ch2', source: 'reg1', target: 'scope1', sourceHandle: 'out', targetHandle: 'ch2', type: 'smoothstep' },
+      { id: 'e-br-gnd', source: 'br1', target: 'gnd1', sourceHandle: 'neg', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-c-gnd', source: 'c_bulk', target: 'gnd1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-reg-gnd', source: 'reg1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-rl-gnd', source: 'r_load', target: 'gnd1', sourceHandle: 'out', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-scp-gnd', source: 'scope1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+    ],
+    noteCard: `# 7805 Regulated 5V Power Supply ⚡\n\n### When you hit Play:\n- **Scope Ch1** shows the **unregulated rectified DC** (~10.5 V with 120 Hz ripple) from the full-wave bridge rectifier and 470 µF polarized bulk capacitor.\n- **Scope Ch2** shows the **flat, regulated 5.0 V output** from the 7805 feeding the 100 Ω load.\n\n### Try:\n- Lower the AC input amplitude from 12 V to 6 V to watch the 7805 hit dropout.\n- Switch the regulator model to **AMS1117-3.3** or **7812**.`
+  },
+
+  decadeCounter7Seg: {
+    name: 'Decade Counter → 7-Segment Display',
+    recommendedSimLength: 0.08,
+    nodes: [
+      { id: 'clk1', type: 'clock', position: { x: 80, y: 160 }, data: { label: '100Hz', frequency: 100, vHigh: 5, dutyCycle: 50 } },
+      { id: 'cnt1', type: 'counter', position: { x: 240, y: 140 }, data: { label: 'Decade', modulus: 10, vdd: 5 } },
+      { id: 'dec1', type: 'bcd_decoder', position: { x: 430, y: 130 }, data: { label: 'CD4511', vdd: 5 } },
+      { id: 'seg1', type: 'sevenseg', position: { x: 640, y: 130 }, data: { label: 'Digit', common: 'cathode' } },
+      { id: 'gnd1', type: 'ground', position: { x: 320, y: 340 }, data: { label: 'GND' } },
+    ],
+    edges: [
+      { id: 'e-clk-cnt', source: 'clk1', target: 'cnt1', sourceHandle: 'out', targetHandle: 'clk', type: 'smoothstep' },
+      { id: 'e-rst-gnd', source: 'cnt1', target: 'gnd1', sourceHandle: 'rst', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-q0-b0', source: 'cnt1', target: 'dec1', sourceHandle: 'q0', targetHandle: 'b0', type: 'smoothstep' },
+      { id: 'e-q1-b1', source: 'cnt1', target: 'dec1', sourceHandle: 'q1', targetHandle: 'b1', type: 'smoothstep' },
+      { id: 'e-q2-b2', source: 'cnt1', target: 'dec1', sourceHandle: 'q2', targetHandle: 'b2', type: 'smoothstep' },
+      { id: 'e-q3-b3', source: 'cnt1', target: 'dec1', sourceHandle: 'q3', targetHandle: 'b3', type: 'smoothstep' },
+      { id: 'e-a', source: 'dec1', target: 'seg1', sourceHandle: 'a', targetHandle: 'a', type: 'smoothstep' },
+      { id: 'e-b', source: 'dec1', target: 'seg1', sourceHandle: 'b', targetHandle: 'b', type: 'smoothstep' },
+      { id: 'e-c', source: 'dec1', target: 'seg1', sourceHandle: 'c', targetHandle: 'c', type: 'smoothstep' },
+      { id: 'e-d', source: 'dec1', target: 'seg1', sourceHandle: 'd', targetHandle: 'd', type: 'smoothstep' },
+      { id: 'e-e', source: 'dec1', target: 'seg1', sourceHandle: 'e', targetHandle: 'e', type: 'smoothstep' },
+      { id: 'e-f', source: 'dec1', target: 'seg1', sourceHandle: 'f', targetHandle: 'f', type: 'smoothstep' },
+      { id: 'e-g', source: 'dec1', target: 'seg1', sourceHandle: 'g', targetHandle: 'g', type: 'smoothstep' },
+      { id: 'e-clk-gnd', source: 'clk1', target: 'gnd1', sourceHandle: 'gnd', targetHandle: 'in', type: 'smoothstep' },
+      { id: 'e-seg-gnd', source: 'seg1', target: 'gnd1', sourceHandle: 'common', targetHandle: 'in', type: 'smoothstep' },
+    ],
+    noteCard: `# Decade Counter → 7-Segment Display 🔢\n\n### When you hit Play:\n- **The 7-Segment Display lights up and counts** from \`0\` upward at 100 Hz as the **Mod-10 Counter** steps through binary 0–9 and the **CD4511 BCD decoder** drives segments \`a\`–\`g\`.\n\n### Try:\n- Slow the clock to \`20 Hz\` and scrub the simulation timeline to watch each digit \`0\` through \`9\` roll over back to \`0\`.`
   }
 };

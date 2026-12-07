@@ -100,6 +100,7 @@ export function dcPathGroups(nodeType: string, data: Record<string, unknown>, ha
     // gives a node its reference.
     case 'capacitor':
     case 'currentsource':
+    case 'piezo':
       return [];
     // 1G probes. They will keep the matrix non-singular and they must not be
     // what silences this check, or every floating net with a scope clipped to
@@ -115,14 +116,33 @@ export function dcPathGroups(nodeType: string, data: Record<string, unknown>, ha
       return [['d', 's']];
     case 'opamp':
       return [['in_non', 'in_inv'], ['out', GND]];
+    case 'comparator':
+      return [['in_pos', 'in_neg'], ['out', GND]];
     // Pins 1, 5 and 8 sit on the internal divider; OUT and DIS are driven
     // against pin 1. TRIG, RESET and THR are switch controls and reach nothing.
     case 'timer555':
       return [['1', '5', '8', '3', '7']];
-    case 'and': case 'or': case 'nand': case 'nor': case 'xor': case 'not':
+    case 'and': case 'or': case 'nand': case 'nor': case 'xor': case 'not': case 'schmitt_inv':
       return [['out', GND]];
     case 'dff':
+    case 'jk_ff':
       return [['q', GND], ['qbar', GND]];
+    case 'counter':
+      return [['q0', GND], ['q1', GND], ['q2', GND], ['q3', GND], ['rco', GND]];
+    case 'shift_reg':
+      return [['q0', GND], ['q1', GND], ['q2', GND], ['q3', GND], ['q4', GND], ['q5', GND], ['q6', GND], ['q7', GND]];
+    case 'bcd_decoder':
+      return [['a', GND], ['b', GND], ['c', GND], ['d', GND], ['e', GND], ['f', GND], ['g', GND]];
+    case 'clock':
+    case 'vco':
+      return [['out', 'gnd']];
+    case 'pll':
+      return [['pc_out', 'gnd'], ['vco_out', 'gnd']];
+    // Isolated optical / magnetic coupling: input and output sides have no DC path between them.
+    case 'optocoupler':
+      return [['anode', 'cathode'], ['collector', 'emitter']];
+    case 'relay':
+      return [['coil_pos', 'coil_neg'], ['com', 'no', 'nc']];
     // A transformer couples magnetically and not at DC, so a secondary with
     // nothing else on it is genuinely unreferenced — which is the case ngspice
     // would otherwise fail to solve.
@@ -229,7 +249,10 @@ export function runErc({ nodes, pins, portToNet, nameOf }: ErcInput): Advisory[]
       // `scope` `ch2` is an optional second probe when `ch1` is already connected.
       !(p.nodeType === 'scope' && p.handleId === 'ch2' && connectedScopeCh1Ids.has(p.nodeId)) &&
       // `timer555` pin 5 (`CTRL`) has an internal 5k/10k divider and is commonly left open.
-      !(p.nodeType === 'timer555' && p.handleId === '5'),
+      !(p.nodeType === 'timer555' && p.handleId === '5') &&
+      // Optional unused outputs on counters and flip-flops are commonly left open.
+      !(p.nodeType === 'counter' && p.handleId === 'rco') &&
+      !((p.nodeType === 'jk_ff' || p.nodeType === 'dff') && p.handleId === 'qbar'),
   );
   for (const p of floatingPins) {
     out.push({

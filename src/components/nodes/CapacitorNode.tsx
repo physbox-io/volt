@@ -8,10 +8,22 @@ import type { CapacitorNodeData } from '../../types/nodes';
 
 export function CapacitorProperties({ node, updateData }: NodePropertiesProps) {
   return (
-    <div className="mb-3">
-      <label className="block text-xs font-medium text-gray-700 mb-1">Capacitance</label>
-      <input type="text" value={(node.data.label as string) || '10u'} onChange={e => updateData('label', e.target.value)} className="w-full text-sm border border-gray-300 rounded px-2 py-1" />
-    </div>
+    <>
+      <div className="mb-3">
+        <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Capacitance</label>
+        <input type="text" value={(node.data.label as string) || '10u'} onChange={e => updateData('label', e.target.value)} className="w-full text-sm border border-gray-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 rounded px-2 py-1" />
+      </div>
+      <div className="mb-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-gray-700 dark:text-slate-300 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(node.data.polarized)}
+            onChange={e => updateData('polarized', e.target.checked)}
+          />
+          Polarized (Electrolytic)
+        </label>
+      </div>
+    </>
   );
 }
 
@@ -20,6 +32,7 @@ export function CapacitorNode({ id, data, selected }: NodeProps<Node<CapacitorNo
   const isVertical = orientation === 'vertical' || orientation === 'up';
   const isLeft = orientation === 'left';
   const isUp = orientation === 'up';
+  const polarized = Boolean(data.polarized);
 
   const name = useDesignator(id, 'capacitor', data.name);
   const relabel = useRelabel(id);
@@ -55,20 +68,32 @@ export function CapacitorNode({ id, data, selected }: NodeProps<Node<CapacitorNo
       >
         {isVertical ? (
           <>
-            {/* Top lead and plate */}
+            {/* Top lead and positive plate */}
             <path d="M 12 0 V 18" />
             <path d="M 4 18 H 20" strokeWidth="2.4" />
-            {/* Bottom plate and lead */}
-            <path d="M 4 22 H 20" strokeWidth="2.4" />
+            {polarized && (
+              <>
+                <path d="M 16 11 H 20 M 18 9 V 13" strokeWidth="1.1" />
+                <path d="M 4 24 Q 12 19 20 24" strokeWidth="2.4" />
+              </>
+            )}
+            {!polarized && <path d="M 4 22 H 20" strokeWidth="2.4" />}
+            {/* Bottom lead */}
             <path d="M 12 22 V 40" />
           </>
         ) : (
           <>
-            {/* Left lead and plate */}
+            {/* Left lead and positive plate */}
             <path d="M 0 12 H 18" />
             <path d="M 18 4 V 20" strokeWidth="2.4" />
-            {/* Right plate and lead */}
-            <path d="M 22 4 V 20" strokeWidth="2.4" />
+            {polarized && (
+              <>
+                <path d="M 10 5 H 14 M 12 3 V 7" strokeWidth="1.1" />
+                <path d="M 24 4 Q 19 12 24 20" strokeWidth="2.4" />
+              </>
+            )}
+            {!polarized && <path d="M 22 4 V 20" strokeWidth="2.4" />}
+            {/* Right lead */}
             <path d="M 22 12 H 40" />
           </>
         )}
