@@ -250,7 +250,9 @@ export function PropertiesPanel({ selectedNode, selectedPhysicalCount = 1, desig
   const isWebcamActive = (selectedNode?.type === 'ldr' || (selectedNode?.type === 'led' && selectedNode?.data.photodiodeMode)) ? !!selectedNode.data.isWebcamActive : false;
 
   const runSimulationRef = useRef(runSimulation);
-  runSimulationRef.current = runSimulation;
+  useEffect(() => {
+    runSimulationRef.current = runSimulation;
+  }, [runSimulation]);
 
   const updateData = (key: string, value: unknown) => {
     setNodes((nds: Node[]) => nds.map(n => {

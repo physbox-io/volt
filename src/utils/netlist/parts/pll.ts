@@ -43,8 +43,8 @@ export const pll: PartEmitter = {
 
     let xspiceCards = '';
     const needDigital = pdMode === 'pfd' || divideN > 1;
-    let dRef = `dref_${id}`;
-    let dSig = `dsig_${id}`;
+    const dRef = `dref_${id}`;
+    const dSig = `dsig_${id}`;
     let dFb = dSig;
 
     if (needDigital) {
