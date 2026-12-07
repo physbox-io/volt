@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X, Settings, Key } from 'lucide-react';
+import { SliderNumberInput } from './ui/SliderNumberInput';
 import { listClaudeModels, listGeminiModels, type ModelListing } from '../utils/llmClient';
 import {
   FALLBACK_MODELS,
@@ -178,24 +179,20 @@ export function SettingsModal({ onClose, showAura, setShowAura }: SettingsModalP
           </div>
 
           <div>
-            <label htmlFor="copilotMaxTokens" className={`${labelClass} justify-between`}>
-              <span>Max Response Tokens</span>
-              <span className="font-mono normal-case tracking-normal text-slate-600 dark:text-slate-300">
-                {maxTokens.toLocaleString()}
-              </span>
-            </label>
-            <input
-              type="range"
-              id="copilotMaxTokens"
+            <SliderNumberInput
+              label="Max Response Tokens"
+              inputId="copilotMaxTokens"
+              labelClassName={labelClass}
+              value={maxTokens}
               min={MIN_MAX_TOKENS}
               max={MAX_MAX_TOKENS}
               step={1000}
-              value={maxTokens}
-              onChange={(e) => {
-                setMaxTokens(writeMaxTokens(parseInt(e.target.value, 10)));
+              integer
+              accentClass="accent-blue-500"
+              onChange={(v) => {
+                setMaxTokens(writeMaxTokens(v));
                 announce();
               }}
-              className="w-full accent-blue-500 cursor-pointer"
             />
             <p className="text-[9px] text-slate-400 dark:text-slate-500 leading-normal">
               Output budget for one copilot reply. Raise it if a generated schematic comes back

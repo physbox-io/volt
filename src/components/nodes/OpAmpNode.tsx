@@ -5,7 +5,6 @@ import { NumberInput } from '@physbox-io/ui';
 import { OPAMP_MODELS, getOpAmpModel, resolveOpAmpParams } from '../../utils/deviceModels';
 import type { Node, NodeProps } from '@xyflow/react';
 import type { OpAmpNodeData } from '../../types/nodes';
-import { SchematicLabel } from './schematic';
 import { useDesignator } from './designatorContext';
 
 export function OpAmpProperties({ node, updateData }: NodePropertiesProps) {
@@ -179,7 +178,8 @@ export function OpAmpNode({ id, data, selected }: NodeProps<Node<OpAmpNodeData>>
         />
         <text x="26" y="36" textAnchor="middle" fontSize="11" fontWeight="bold" className="fill-slate-700 dark:fill-slate-200 transition-colors font-sans">-</text>
         <text x="26" y="76" textAnchor="middle" fontSize="11" fontWeight="bold" className="fill-slate-700 dark:fill-slate-200 transition-colors font-sans">+</text>
-        <text x="42" y="55" textAnchor="middle" fontSize="9" fontWeight="bold" className="fill-slate-700 dark:fill-slate-200 transition-colors font-sans">{displayLabel}</text>
+        <text x="42" y="46" textAnchor="middle" fontSize="9" fontWeight="600" className="fill-slate-500 dark:fill-slate-400 transition-colors font-mono">{designator}</text>
+        <text x="42" y="58" textAnchor="middle" fontSize="8.5" fontWeight="bold" className="fill-slate-700 dark:fill-slate-200 transition-colors font-sans">{displayLabel}</text>
       </svg>
       
       {/* Handles */}
@@ -199,7 +199,6 @@ export function OpAmpNode({ id, data, selected }: NodeProps<Node<OpAmpNodeData>>
       <Handle type="source" position={Position.Top} id="vcc" className="w-2.5 h-2.5 bg-emerald-500 !border-0 !left-[50%]" />
       <Handle type="target" position={Position.Bottom} id="vee" className="w-2.5 h-2.5 bg-emerald-500 !border-0 !left-[50%]" />
       <Handle type="source" position={Position.Bottom} id="vee" className="w-2.5 h-2.5 bg-emerald-500 !border-0 !left-[50%]" />
-      <SchematicLabel placement="above" name={designator} />
     </div>
   );
 }

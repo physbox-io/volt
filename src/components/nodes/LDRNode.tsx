@@ -6,6 +6,7 @@ import type { LdrNodeData } from '../../types/nodes';
 import { LeadHandles, RotatedSymbol, SchematicLabel } from './schematic';
 import { leadBoxStyle, resolveOrientation } from './orientation';
 import { useDesignator } from './designatorContext';
+import { SliderNumberInput } from '../ui/SliderNumberInput';
 
 export function LDRProperties({ node, updateData, webcam }: NodePropertiesProps) {
   const { stream, videoRef, isRecordingWebcam, startRecordingWebcam } = webcam;
@@ -74,17 +75,17 @@ export function LDRProperties({ node, updateData, webcam }: NodePropertiesProps)
       )}
 
       <div className="mb-3">
-        <label className="block text-xs font-medium text-gray-700 mb-1">
-          Light Exposure (0-100%)
-        </label>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          disabled={!!node.data.isWebcamActive}
+        <SliderNumberInput
+          label="Light Exposure"
+          labelClassName="text-xs font-medium text-gray-700 dark:text-slate-300"
           value={Math.round((node.data.lightLevel ?? 0.5) * 100)}
-          onChange={e => updateData('lightLevel', parseInt(e.target.value) / 100)}
-          className="w-full"
+          min={0}
+          max={100}
+          step={1}
+          integer
+          unit="%"
+          disabled={!!node.data.isWebcamActive}
+          onChange={v => updateData('lightLevel', v / 100)}
         />
         <div className="text-[10px] text-gray-500 dark:text-gray-400 font-mono mt-1 flex justify-between">
           <span>Light: {Math.round((node.data.lightLevel ?? 0.5) * 100)}%</span>

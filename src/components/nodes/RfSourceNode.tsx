@@ -3,6 +3,7 @@ import type { Node, NodeProps } from '@xyflow/react';
 import type { NodePropertiesProps } from './registry';
 import { SchematicLabel } from './schematic';
 import { NumberInput } from '@physbox-io/ui';
+import { SliderNumberInput } from '../ui/SliderNumberInput';
 import { useDesignator } from './designatorContext';
 import { ON_PCB_ANTENNA_SPECS } from '../../utils/netlist/parts/rfLoad';
 import { formatHz } from '../../utils/analysisResults';
@@ -41,18 +42,15 @@ export function RfSourceProperties({ node, updateData }: NodePropertiesProps) {
 
       {mode === 'rx' ? (
         <div>
-          <div className="flex justify-between mb-0.5">
-            <label className="font-medium text-gray-700">Wireless Path Loss</label>
-            <span className="font-mono text-gray-600">{Number(d.pathLossDb ?? 6).toFixed(0)} dB</span>
-          </div>
-          <input
-            type="range"
+          <SliderNumberInput
+            label="Wireless Path Loss"
+            value={Number.isFinite(Number(d.pathLossDb)) ? Number(d.pathLossDb) : 6}
             min={0}
             max={80}
             step={1}
-            value={Number.isFinite(Number(d.pathLossDb)) ? Number(d.pathLossDb) : 6}
-            onChange={e => updateData('pathLossDb', Number(e.target.value))}
-            className="w-full accent-emerald-600"
+            unit="dB"
+            accentClass="accent-emerald-600"
+            onChange={v => updateData('pathLossDb', v)}
           />
           <p className="text-[10px] text-gray-500 mt-0.5">
             Receives wirelessly from any TX Antenna in the scene — no connecting wire needed.
@@ -70,39 +68,29 @@ export function RfSourceProperties({ node, updateData }: NodePropertiesProps) {
             />
           </div>
 
-          <div>
-            <div className="flex justify-between mb-0.5">
-              <label className="font-medium text-gray-700">Signal Level</label>
-              <span className="font-mono text-gray-600">{levelDbm.toFixed(0)} dBm</span>
-            </div>
-            <input
-              type="range"
-              min={-110}
-              max={20}
-              step={1}
-              value={Number.isFinite(levelDbm) ? levelDbm : -20}
-              onChange={e => updateData('signalLevelDbm', Number(e.target.value))}
-              className="w-full accent-indigo-600"
-            />
-          </div>
+          <SliderNumberInput
+            label="Signal Level"
+            value={Number.isFinite(levelDbm) ? levelDbm : -20}
+            min={-110}
+            max={20}
+            step={1}
+            unit="dBm"
+            accentClass="accent-indigo-600"
+            onChange={v => updateData('signalLevelDbm', v)}
+          />
         </>
       )}
 
-      <div>
-        <div className="flex justify-between mb-0.5">
-          <label className="font-medium text-gray-700">Noise Floor</label>
-          <span className="font-mono text-gray-600">{noiseDbmHz.toFixed(0)} dBm/Hz</span>
-        </div>
-        <input
-          type="range"
-          min={-174}
-          max={-60}
-          step={1}
-          value={Number.isFinite(noiseDbmHz) ? noiseDbmHz : -140}
-          onChange={e => updateData('noiseFloorDbmHz', Number(e.target.value))}
-          className="w-full accent-amber-600"
-        />
-      </div>
+      <SliderNumberInput
+        label="Noise Floor"
+        value={Number.isFinite(noiseDbmHz) ? noiseDbmHz : -140}
+        min={-174}
+        max={-60}
+        step={1}
+        unit="dBm/Hz"
+        accentClass="accent-amber-600"
+        onChange={v => updateData('noiseFloorDbmHz', v)}
+      />
 
       <div>
         <label className="block font-medium text-gray-700 mb-1">Source Impedance (Ω)</label>
@@ -231,7 +219,7 @@ export function RfSourceNode({ id, data, selected }: NodeProps<Node<RfSourceData
         {/* Leads flush with handles */}
         <path d="M 43 24 H 64" />
         <path d="M 32 35 V 48" />
-        <path d="M 0 24 H 21" strokeDasharray="2 2" opacity="0.5" />
+        {mode === 'AM' && <path d="M 0 24 H 21" strokeDasharray="2 2" opacity="0.5" />}
       </svg>
 
       <SchematicLabel

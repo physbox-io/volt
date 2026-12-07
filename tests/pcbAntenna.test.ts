@@ -5,6 +5,13 @@ import {
   generatePcbGcode,
   DEFAULT_PCB_OPTIONS,
 } from '../src/utils/pcbExporter';
+import {
+  STANDARD_FOOTPRINTS,
+  generateOnPcbAntennaFootprint,
+  type AntennaCopperTrace,
+} from '../src/utils/pcbFootprints';
+import { layoutForCircuitAsync } from '../src/utils/pcbLayoutStore';
+import { saveLayoutSnapshot } from '../src/utils/storage';
 import { type Pt } from '../src/utils/pcbGeometry';
 
 function node(id: string, type: string, data: Record<string, unknown> = {}): Node {
@@ -190,5 +197,146 @@ describe('On-PCB antennas: DRC, copper flood isolation, keepout routing & G-code
     expect(errors.map(e => e.message)).toEqual([]);
     expect(layout.unrouted).toEqual([]);
     expect(layout.isolationPaths.length).toBeGreaterThan(0);
+  });
+
+  it('excludes components marked excludeFromPcb from PCB layout and net extraction', () => {
+    const nodes: Node[] = [
+      node('rf_tx', 'rf_source', { mode: 'am', carrierFreqHz: 7.68, excludeFromPcb: true }),
+      node('ant_tx', 'antenna_tx', { antennaType: 'pcb_loop', antennaFreqHz: 7.68, excludeFromPcb: true }),
+      node('rf_rx', 'rf_source', { mode: 'rx', antennaType: 'coax_50', carrierFreqHz: 7.68 }),
+      node('r1', 'resistor', { label: '1k', resistance: 1000 }),
+      node('g1', 'ground', { label: 'GND' }),
+    ];
+    const edges: Edge[] = [
+      wire('rf_tx', 'out', 'ant_tx', 'in'),
+      wire('rf_tx', 'gnd', 'g1', 'in'),
+      wire('ant_tx', 'gnd', 'g1', 'in'),
+      wire('rf_rx', 'out', 'r1', 'in'),
+      wire('r1', 'out', 'g1', 'in'),
+      wire('rf_rx', 'gnd', 'g1', 'in'),
+    ];
+    const layout = generatePcbLayout(nodes, edges, { ...DEFAULT_PCB_OPTIONS, autoGrowBoard: true });
+    const ids = layout.components.map(c => c.id);
+    expect(ids).toContain('rf_rx');
+    expect(ids).toContain('r1');
+    expect(ids).not.toContain('rf_tx');
+    expect(ids).not.toContain('ant_tx');
+    expect(layout.unrouted).toEqual([]);
+    expect(layout.completion).toBeCloseTo(1, 6);
+  });
+
+  it('generates zero self-intersecting spiral segments on PCB-LOOP-NFC and parametric PCB-LOOP-* footprints', () => {
+    const segsIntersect = (a: AntennaCopperTrace, b: AntennaCopperTrace): boolean => {
+      const eps = 1e-6;
+      const orient = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) =>
+        (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      const onSeg = (ax: number, ay: number, bx: number, by: number, px: number, py: number) =>
+        px >= Math.min(ax, bx) - eps &&
+        px <= Math.max(ax, bx) + eps &&
+        py >= Math.min(ay, by) - eps &&
+        py <= Math.max(ay, by) + eps;
+
+      const o1 = orient(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1);
+      const o2 = orient(a.x1, a.y1, a.x2, a.y2, b.x2, b.y2);
+      const o3 = orient(b.x1, b.y1, b.x2, b.y2, a.x1, a.y1);
+      const o4 = orient(b.x1, b.y1, b.x2, b.y2, a.x2, a.y2);
+
+      if (((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps)) &&
+          ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps))) {
+        return true;
+      }
+      if (Math.abs(o1) <= eps && onSeg(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1)) return true;
+      if (Math.abs(o2) <= eps && onSeg(a.x1, a.y1, a.x2, a.y2, b.x2, b.y2)) return true;
+      if (Math.abs(o3) <= eps && onSeg(b.x1, b.y1, b.x2, b.y2, a.x1, a.y1)) return true;
+      if (Math.abs(o4) <= eps && onSeg(b.x1, b.y1, b.x2, b.y2, a.x2, a.y2)) return true;
+      return false;
+    };
+
+    const footprints = [
+      STANDARD_FOOTPRINTS['PCB-LOOP-NFC'],
+      generateOnPcbAntennaFootprint('loop', 7.68),
+      generateOnPcbAntennaFootprint('loop', 125e3),
+      generateOnPcbAntennaFootprint('loop', 13.56e6),
+      generateOnPcbAntennaFootprint('loop', 27.12e6),
+      generateOnPcbAntennaFootprint('loop', 144e6),
+      generateOnPcbAntennaFootprint('loop', 2.44e9),
+    ];
+
+    for (const fp of footprints) {
+      const segs = fp.copperTraces ?? [];
+      expect(segs.length, fp.packageId).toBeGreaterThanOrEqual(4);
+      for (let i = 0; i < segs.length; i++) {
+        for (let j = i + 2; j < segs.length; j++) {
+          expect(
+            segsIntersect(segs[i], segs[j]),
+            `${fp.packageId}: non-adjacent segments ${i} and ${j} cross on the same layer`
+          ).toBe(false);
+        }
+      }
+    }
+
+    // Also verify PCB-LOOP-NFC routes cleanly with 0 DRC errors
+    const nodes: Node[] = [
+      node('ant1', 'antenna_tx', { antennaType: 'pcb_loop_nfc', resistance: 50 }),
+      node('r1', 'resistor', { label: '50', resistance: 50 }),
+      node('g1', 'ground', { label: 'GND' }),
+    ];
+    const edges: Edge[] = [
+      wire('r1', 'out', 'ant1', 'in'),
+      wire('ant1', 'gnd', 'g1', 'in'),
+      wire('r1', 'in', 'g1', 'in'),
+    ];
+    const layout = generatePcbLayout(nodes, edges, { ...DEFAULT_PCB_OPTIONS, autoGrowBoard: true });
+    expect(layout.violations.filter(v => v.severity === 'error')).toEqual([]);
+    expect(layout.unrouted).toEqual([]);
+    expect(layout.completion).toBeCloseTo(1, 6);
+  });
+
+  it('connects both outer shield pads (pad 2 and pad 3) of SMA-EDGE to GND', () => {
+    const nodes: Node[] = [
+      node('ant1', 'antenna_tx', { antennaType: 'coax_50', resistance: 50 }),
+      node('r1', 'resistor', { label: '50', resistance: 50 }),
+      node('g1', 'ground', { label: 'GND' }),
+    ];
+    const edges: Edge[] = [
+      wire('r1', 'out', 'ant1', 'in'),
+      wire('ant1', 'gnd', 'g1', 'in'),
+      wire('r1', 'in', 'g1', 'in'),
+    ];
+    const layout = generatePcbLayout(nodes, edges, { ...DEFAULT_PCB_OPTIONS, autoGrowBoard: true });
+    expect(layout.violations.filter(v => v.severity === 'error')).toEqual([]);
+    expect(layout.unrouted).toEqual([]);
+    expect(layout.completion).toBeCloseTo(1, 6);
+
+    const antPads = layout.pads.filter(p => p.componentId === 'ant1');
+    const pad1 = antPads.find(p => String(p.pinNumber) === '1');
+    const pad2 = antPads.find(p => String(p.pinNumber) === '2');
+    const pad3 = antPads.find(p => String(p.pinNumber) === '3');
+    expect(pad1?.netId).toBeTruthy();
+    expect(pad2?.netId).toBeTruthy();
+    expect(pad3?.netId).toBe(pad2?.netId);
+    expect(pad3?.netId).not.toBe(pad1?.netId);
+  });
+
+  it('reuses the cached layout snapshot across repeated layoutForCircuitAsync calls even when localStorage is unavailable', async () => {
+    saveLayoutSnapshot(null);
+    const nodes: Node[] = [
+      node('r1', 'resistor', { label: '1k', resistance: 1000, voltageData: [0, 1, 2] }),
+      node('r2', 'resistor', { label: '1k', resistance: 1000 }),
+      node('g1', 'ground', { label: 'GND' }),
+    ];
+    const edges: Edge[] = [
+      { ...wire('r1', 'out', 'r2', 'in'), type: 'smoothstep', data: { color: '#fff' } },
+      { ...wire('r2', 'out', 'g1', 'in'), type: 'smoothstep', data: {} },
+      { ...wire('r1', 'in', 'g1', 'in'), type: 'smoothstep', data: {} },
+    ];
+
+    const first = await layoutForCircuitAsync(nodes, edges, { autoGrowBoard: true });
+    expect(first.snapshot).toBeDefined();
+    const second = await layoutForCircuitAsync(nodes, edges, { autoGrowBoard: true });
+    expect(second.snapshot?.boardKey).toBe(first.snapshot?.boardKey);
+    expect(second.components).toEqual(first.components);
+    expect(second.traces).toEqual(first.traces);
+    saveLayoutSnapshot(null);
   });
 });

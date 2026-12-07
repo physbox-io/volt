@@ -204,13 +204,15 @@ function RatingField({
 /** Parts whose limit is watts, and which the ratings check watches. */
 const DISSIPATING_TYPES = new Set(['resistor', 'potentiometer']);
 
-export function PropertiesPanel({ selectedNode, designator, setNodes, setEdges, isSimulating, runSimulation, simLength, isOpen, onClose }: {
+export function PropertiesPanel({ selectedNode, selectedPhysicalCount = 1, designator, setNodes, setEdges, isSimulating, runSimulation, simLength, isOpen, onClose }: {
   /*
    * Every field of every part, for the reason given on `NodePropertiesProps`:
    * this panel is dispatched on `node.type` at run time, so the compiler never
    * knows which kind it was handed.
    */
   selectedNode: Node<AnyNodeData> | null,
+  /** Number of currently selected physical components (for bulk PCB exclusion). */
+  selectedPhysicalCount?: number,
   /** The part's reference designator as the canvas numbered it, e.g. `R3`. */
   designator?: string,
   setNodes: Dispatch<SetStateAction<Node[]>>,
@@ -542,9 +544,37 @@ export function PropertiesPanel({ selectedNode, designator, setNodes, setEdges, 
       </div>
       <div className="text-[10px] text-slate-400 dark:text-slate-500 mb-3 font-mono">ID: {selectedNode.id}</div>
 
-      {/* PCB Package Footprint Selector */}
-      {isPhysical(selectedNode.type) && supportsPackageSelection(selectedNode.type) && (
+      {/* PCB Exclusion & Package Footprint Selector */}
+      {isPhysical(selectedNode.type) && (
       <div className="mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <label className="flex items-start gap-2 cursor-pointer mb-2.5">
+          <input
+            type="checkbox"
+            checked={Boolean(selectedNode.data.excludeFromPcb)}
+            onChange={e => {
+              const nextVal = e.target.checked ? true : undefined;
+              if (selectedPhysicalCount > 1) {
+                setNodes((nds: Node[]) => nds.map(n => {
+                  if (!n.selected || !isPhysical(n.type)) return n;
+                  const newData = { ...n.data, excludeFromPcb: nextVal };
+                  if (!nextVal) delete newData.excludeFromPcb;
+                  return { ...n, data: newData };
+                }));
+              } else {
+                updateData('excludeFromPcb', nextVal);
+              }
+            }}
+            className="mt-0.5 accent-slate-600 cursor-pointer"
+          />
+          <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 leading-snug">
+            Exclude from PCB (Sim only){selectedPhysicalCount > 1 ? ` — ${selectedPhysicalCount} selected` : ''}
+            <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">
+              Simulates normally, omitted from PCB layout and CNC milling.
+            </span>
+          </span>
+        </label>
+        {!selectedNode.data.excludeFromPcb && supportsPackageSelection(selectedNode.type) && (
+        <>
         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
           <span>PCB Footprint Package</span>
           <span className="text-[10px] text-indigo-500 font-mono font-bold">CNC Milling</span>
@@ -605,10 +635,12 @@ export function PropertiesPanel({ selectedNode, designator, setNodes, setEdges, 
             sharp V-bit and a levelled board at this pad spacing.
           </p>
         )}
+        </>
+        )}
       </div>
       )}
 
-      {showFootprintEditor && (
+      {showFootprintEditor && !selectedNode.data.excludeFromPcb && (
         <div className="mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2 flex items-center justify-between">
             <span>Custom Footprint Dimensions</span>

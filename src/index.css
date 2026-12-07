@@ -371,6 +371,32 @@ aside.glass-panel h3:hover {
   scale: 1.5;
 }
 
+/* Sim-only (excluded from PCB) visual indicator */
+.react-flow__node.node-sim-only {
+  opacity: 0.72;
+}
+.react-flow__node.node-sim-only > div {
+  outline: 1.5px dashed rgba(100, 116, 139, 0.55);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.react-flow__node.node-sim-only::after {
+  content: 'SIM';
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 9999px;
+  background: #475569;
+  color: #f8fafc;
+  pointer-events: none;
+  z-index: 20;
+}
+
 /*
   Touch input.
 

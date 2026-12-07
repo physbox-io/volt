@@ -50,10 +50,20 @@ export function classifyNode(nodeType?: string): NodeRole {
   return 'component';
 }
 
+/** True if the node is explicitly excluded from PCB export ("Sim only"). */
+export function isExcludedFromPcb(node?: Pick<Node, 'data'> | null): boolean {
+  return Boolean((node?.data as Record<string, unknown> | undefined)?.excludeFromPcb);
+}
+
 /** True if the node gets a footprint placed on the board. */
 export function isPhysical(nodeType?: string): boolean {
   const role = classifyNode(nodeType);
   return role === 'component' || role === 'connector';
+}
+
+/** True if a specific node instance should be placed and routed on the PCB. */
+export function isPhysicalNode(node?: Pick<Node, 'type' | 'data'> | null): boolean {
+  return Boolean(node) && isPhysical(node!.type) && !isExcludedFromPcb(node);
 }
 
 /** A reference to one pin of one placed part. */
@@ -178,7 +188,7 @@ export function extractNets(nodes: Node[], edges: Edge[]): NetExtractionResult {
         warnings.push(`Net references unknown node '${parsed.nodeId}' — ignored.`);
         continue;
       }
-      if (!isPhysical(node.type)) continue;
+      if (!isPhysicalNode(node)) continue;
       ports.push({ nodeId: parsed.nodeId, handleId: parsed.handleId, key });
     }
 

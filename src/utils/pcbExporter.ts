@@ -23,7 +23,7 @@ import {
   type ComponentFootprint,
   type PadSpec,
 } from './pcbFootprints';
-import { extractNets, isPhysical, resolveHandleToPin, type PcbNet } from './pcbNets';
+import { extractNets, isPhysicalNode, resolveHandleToPin, type PcbNet } from './pcbNets';
 import { getEffectiveMcuConfig } from './mcuConfig';
 import { assignDesignators } from './nodeNaming';
 import { minPadGapMm, PCB_TOOL_PRESETS } from './pcbTooling';
@@ -509,7 +509,7 @@ export function calculateSuggestedBoardSize(
   options?: Partial<PcbOptions>
 ): { widthMm: number; heightMm: number } {
   const nodes = circuitNodes || [];
-  const physicalNodes = nodes.filter(n => isPhysical(n.type));
+  const physicalNodes = nodes.filter(n => isPhysicalNode(n));
   if (physicalNodes.length === 0) {
     return { widthMm: 45, heightMm: 35 };
   }
@@ -1627,7 +1627,7 @@ export function layoutArrangement(
   unrouted: number;
 } {
   const options: PcbOptions = { ...DEFAULT_PCB_OPTIONS, ...userOptions };
-  const physicalNodes = (circuitNodes || []).filter(n => isPhysical(n.type));
+  const physicalNodes = (circuitNodes || []).filter(n => isPhysicalNode(n));
   const { nets } = extractNets(circuitNodes || [], circuitEdges || []);
   const inputs = placementInputs(physicalNodes, circuitNodes || []);
   // The tightest spread whose courtyards do not collide, as the search does.
@@ -1870,7 +1870,7 @@ export function generatePcbLayout(
   const nodes = circuitNodes || [];
   const edges = circuitEdges || [];
 
-  const physicalNodes = nodes.filter(n => isPhysical(n.type));
+  const physicalNodes = nodes.filter(n => isPhysicalNode(n));
   if (physicalNodes.length === 0) {
     return emptyResult(options, 'No placeable components in this circuit.');
   }
@@ -2458,6 +2458,26 @@ function finishLayout(
     }
   }
 
+  // Any unnetted mechanical pad that sits directly on its own component's
+  // antenna copper (e.g. the inner through-hole jumper pad 'J' of a multi-turn
+  // planar spiral loop) is part of the antenna conductor rather than an
+  // unrelated unused pad: merge its pad copper into the antenna polygon and
+  // keep it out of `unused:` isolation/DRC.
+  const antennaJumperPads = new Set<PlacedPad>();
+  for (const pad of pads) {
+    if (pad.netId || pad.spec.role !== 'mechanical') continue;
+    const entry = antennaCopperByComp.get(pad.componentId);
+    if (!entry) continue;
+    const comp = compById.get(pad.componentId);
+    if (!comp) continue;
+    const poly = padPolygon(pad, comp.rotationDeg, effectivePadMarginMm(comp.footprint, padMargin));
+    if (polysOverlap(entry.polys, [poly], 1e-5)) {
+      antennaJumperPads.add(pad);
+      entry.polys.push(poly);
+      antennaAllPolys.push(poly);
+    }
+  }
+
   if (isTwoLayer && vias) {
     const viaPadR = (options.viaPadMm ?? 1.4) / 2;
     for (const v of vias) {
@@ -2562,9 +2582,9 @@ function finishLayout(
       const rw = Math.abs(kz.widthMm * cos) + Math.abs(kz.heightMm * sin);
       const rh = Math.abs(kz.widthMm * sin) + Math.abs(kz.heightMm * cos);
       const kzPoly = rectPoly(wx, wy, rw, rh);
-      // Trim a small window around the antenna's own pads so routed traces
+      // Trim a small window around the antenna's own signal pads so routed traces
       // entering Pin 1 / Pin 2 are not clipped at the pad neck.
-      const compPads = pads.filter(p => p.componentId === comp.id);
+      const compPads = pads.filter(p => p.componentId === comp.id && p.spec.role !== 'mechanical');
       const padHoles = compPads.map(p =>
         padPolygon(p, comp.rotationDeg, effectivePadMarginMm(comp.footprint, padMargin) + 0.3)
       );
@@ -2625,7 +2645,7 @@ function finishLayout(
   // clash against one by name.
   if (options.isolateUnusedPads !== false) {
     for (const pad of pads) {
-      if (pad.netId) continue;
+      if (pad.netId || antennaJumperPads.has(pad)) continue;
       const comp = compById.get(pad.componentId);
       if (!comp) continue;
       const poly = padPolygon(pad, comp.rotationDeg, effectivePadMarginMm(comp.footprint, padMargin));
@@ -3319,11 +3339,26 @@ function routingProblem(
     }
   }
 
+  // Propagate net assignment to any pad internally tied to another pin on the
+  // same footprint (e.g. both outer GND shield legs of SMA-EDGE).
+  for (const pad of pads) {
+    if (pad.netId || pad.spec.tiedToPin === undefined) continue;
+    const primary = pads.find(
+      p => p.componentId === pad.componentId && String(p.pinNumber) === String(pad.spec.tiedToPin)
+    );
+    if (primary?.netId) {
+      pad.netId = primary.netId;
+      pad.handleId = primary.handleId;
+    }
+  }
+
   const routePins: RoutePin[] = [];
+  const addedRoutePads = new Set<PlacedPad>();
   for (const net of nets) {
     for (const port of net.ports) {
       const pad = padByPort.get(port.key);
       if (!pad) continue;
+      addedRoutePads.add(pad);
       const comp = compById.get(pad.componentId)!;
       const { w, h } = padOffset(pad.spec, comp.rotationDeg);
       const isTht = pad.spec.drillDiameter && pad.spec.drillDiameter > 0;
@@ -3338,6 +3373,22 @@ function routingProblem(
         layer: isTht ? 'both' : 'top',
       });
     }
+  }
+  for (const pad of pads) {
+    if (!pad.netId || addedRoutePads.has(pad)) continue;
+    const comp = compById.get(pad.componentId)!;
+    const { w, h } = padOffset(pad.spec, comp.rotationDeg);
+    const isTht = pad.spec.drillDiameter && pad.spec.drillDiameter > 0;
+    routePins.push({
+      netId: pad.netId,
+      key: `${pad.componentId}-${pad.pinNumber}`,
+      componentId: pad.componentId,
+      x: pad.x,
+      y: pad.y,
+      padRadiusMm:
+        Math.max(w, h) / 2 + effectivePadMarginMm(comp.footprint, padMargin),
+      layer: isTht ? 'both' : 'top',
+    });
   }
 
   // Every pad that ended up on no net is still physical copper or a drilled
@@ -3430,7 +3481,7 @@ function routingProblem(
     if (kz) {
       const kzY0 = kz.y - kz.heightMm / 2;
       const kzY1 = kz.y + kz.heightMm / 2;
-      const fpPads = comp.footprint.pads;
+      const fpPads = comp.footprint.pads.filter(p => p.role !== 'mechanical');
       const padsAtBottom = fpPads.length > 0 && fpPads.every(p => p.y <= kz.y);
       if (padsAtBottom) {
         const maxPadTopY = Math.max(

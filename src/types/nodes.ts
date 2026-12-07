@@ -42,6 +42,8 @@ export type PwlPoint = { t: number; v: number };
 export type BaseNodeData = {
   /** The value as written — "4.7k", "5V", "1N4148". Parsed by `engValue`. */
   label?: string;
+  /** Exclude this part from PCB layout & CNC milling ("Sim only" test fixture). */
+  excludeFromPcb?: boolean;
   /** Reference designator override; absent means `getNodeDefaultName()`. */
   name?: string;
   orientation?: Orientation;

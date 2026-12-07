@@ -22,7 +22,7 @@ import { generateSpiceNetlist } from '../utils/spice';
 import { runErc } from '../utils/erc';
 import { assignDesignators, getNodeDefaultName } from '../utils/nodeNaming';
 import { buildBodeTrace, bandpassMetrics, cornerFrequencyHz } from '../utils/analysisResults';
-import { computeSpectrum, demodulateIQConstellation } from '../utils/fft';
+import { computeSpectrum, decimateSpectrumBins, demodulateIQConstellation, resolveSpectrumTarget } from '../utils/fft';
 import {
   buildTransientTrace,
   defaultSweepConfig,
@@ -121,6 +121,7 @@ type BridgeCommand = {
   tEnd?: number;
   envelope?: boolean;
   z0?: number;
+  channel?: number;
   carrierFreqHz?: number;
   symbolRateHz?: number;
   constellation?: 'BPSK' | 'QPSK' | '16QAM';
@@ -906,28 +907,31 @@ export function useMCPBridge(props: BridgeProps) {
         }
 
         case 'GET_SPECTRUM': {
-          const targetId = typeof msg.nodeId === 'string'
-            ? msg.nodeId
-            : (typeof msg.outputNet === 'string' ? msg.outputNet : '');
-          const wantedCh = Number((msg as Record<string, unknown>).channel) === 2 ? 2 : 1;
-          const pickPts = (n: Node | undefined): { t?: number; v?: number }[] => {
-            if (!n?.data) return [];
-            const ch1 = n.data.voltageData1 as { t?: number; v?: number }[] | undefined;
-            const ch2 = n.data.voltageData2 as { t?: number; v?: number }[] | undefined;
-            const vd = n.data.voltageData as { t?: number; v?: number }[] | undefined;
-            if (wantedCh === 2 && Array.isArray(ch2) && ch2.length > 4) return ch2;
-            if (Array.isArray(ch1) && ch1.length > 4) return ch1;
-            if (Array.isArray(ch2) && ch2.length > 4) return ch2;
-            if (Array.isArray(vd) && vd.length > 4) return vd;
-            return [];
-          };
-          const candidate = (targetId ? nodes.find(n => n.id === targetId) : undefined)
-            ?? nodes.find(n => n.type === 'scope' && pickPts(n).length > 4)
-            ?? nodes.find(n => pickPts(n).length > 4);
-          if (!candidate) {
-            return { ok: false, error: 'No node with transient waveform data found. Run a simulation first or attach a scope.' };
+          let portToNet: Record<string, string> = {};
+          try {
+            portToNet = generateSpiceNetlist(
+              nodes,
+              edges,
+              { simLength: 1, simResolution: 'normal', analysis: { kind: 'op' } },
+            ).portToNet;
+          } catch {
+            portToNet = {};
           }
-          const rawPts = pickPts(candidate);
+          const resolved = resolveSpectrumTarget(nodes, portToNet, {
+            nodeId: typeof msg.nodeId === 'string' ? msg.nodeId : undefined,
+            outputNet: typeof msg.outputNet === 'string' ? msg.outputNet : undefined,
+            channel: typeof msg.channel === 'number' ? msg.channel : undefined,
+          });
+          if (!resolved.ok || !('source' in resolved)) {
+            const err = resolved as { ok: false; error: string; availableNets: string[]; availableNodes: string[] };
+            return {
+              ok: false,
+              error: err.error,
+              availableNets: err.availableNets,
+              availableNodes: err.availableNodes,
+            };
+          }
+          const rawPts = resolved.source.points;
           const times: number[] = [];
           const vals: number[] = [];
           for (const pt of rawPts) {
@@ -943,14 +947,15 @@ export function useMCPBridge(props: BridgeProps) {
             return { ok: false, error: 'Insufficient waveform samples for spectrum computation.' };
           }
           const maxBins = Math.max(16, Math.min(2048, Math.round(Number(msg.maxPoints) || 512)));
-          const stride = Math.max(1, Math.ceil(spec.bins.length / maxBins));
-          const sampledBins = spec.bins.filter((_, i) => i % stride === 0);
+          const sampledBins = decimateSpectrumBins(spec.bins, maxBins, spec.carrierFreqHz);
           const constellationResult = (typeof msg.carrierFreqHz === 'number' && msg.carrierFreqHz > 0 && typeof msg.symbolRateHz === 'number' && msg.symbolRateHz > 0)
             ? demodulateIQConstellation(times, vals, msg.carrierFreqHz, msg.symbolRateHz, msg.constellation ?? '16QAM')
             : undefined;
           return {
             ok: true,
-            nodeId: candidate.id,
+            nodeId: resolved.source.nodeId,
+            ...(resolved.source.channel !== undefined ? { channel: resolved.source.channel } : {}),
+            ...(resolved.source.outputNet ? { outputNet: resolved.source.outputNet } : {}),
             z0,
             sampleRateHz: spec.sampleRateHz,
             binWidthHz: spec.binWidthHz,

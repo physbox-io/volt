@@ -5,6 +5,7 @@ import { EngField, SchematicLabel } from './schematic';
 import { useRelabel } from './useRelabel';
 import type { PotentiometerNodeData } from '../../types/nodes';
 import { useDesignator } from './designatorContext';
+import { SliderNumberInput } from '../ui/SliderNumberInput';
 
 export function PotentiometerProperties({ node, updateData }: NodePropertiesProps) {
   return (
@@ -14,8 +15,17 @@ export function PotentiometerProperties({ node, updateData }: NodePropertiesProp
         <input type="text" value={(node.data.label as string) || '10k'} onChange={e => updateData('label', e.target.value)} className="w-full text-sm border border-gray-300 rounded px-2 py-1" />
       </div>
       <div className="mb-3">
-        <label className="block text-xs font-medium text-gray-700 mb-1">Wiper Position ({(node.data.position as number) ?? 50}%)</label>
-        <input type="range" min="0" max="100" value={(node.data.position as number) ?? 50} onChange={e => updateData('position', parseInt(e.target.value))} className="w-full" />
+        <SliderNumberInput
+          label="Wiper Position"
+          labelClassName="text-xs font-medium text-gray-700 dark:text-slate-300"
+          value={(node.data.position as number) ?? 50}
+          min={0}
+          max={100}
+          step={1}
+          integer
+          unit="%"
+          onChange={v => updateData('position', v)}
+        />
       </div>
     </>
   );

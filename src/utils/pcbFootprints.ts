@@ -19,6 +19,13 @@ export interface PadSpec {
   shape: 'circle' | 'rect' | 'oval';
   drillDiameter: number; // 0 for SMD, e.g. 0.8mm for THT
   role?: PadRole;        // Defaults to 'signal' when absent
+  /**
+   * Optional pin number on the same footprint that this pad is internally
+   * tied to (e.g. both outer shield legs of an edge-launch SMA connector).
+   * When the primary pin is bound to a net, this pad inherits that net and is
+   * routed onto it too.
+   */
+  tiedToPin?: string | number;
 }
 
 export interface AntennaCopperTrace {
@@ -330,7 +337,7 @@ const RAW_STANDARD_FOOTPRINTS: Record<string, ComponentFootprint> = {
     pads: [
       { pinNumber: '1', x: 0, y: 0, padWidth: 1.5, padHeight: 4.0, shape: 'rect', drillDiameter: 0 },
       { pinNumber: '2', x: -3.2, y: 0, padWidth: 2.2, padHeight: 4.0, shape: 'rect', drillDiameter: 0 },
-      { pinNumber: '3', x: 3.2, y: 0, padWidth: 2.2, padHeight: 4.0, shape: 'rect', drillDiameter: 0, role: 'mechanical' },
+      { pinNumber: '3', x: 3.2, y: 0, padWidth: 2.2, padHeight: 4.0, shape: 'rect', drillDiameter: 0, tiedToPin: '2' },
     ],
   },
   // --- On-PCB Copper Trace Antennas ---
@@ -409,10 +416,12 @@ const RAW_STANDARD_FOOTPRINTS: Record<string, ComponentFootprint> = {
     heightMm: 28.0,
     pads: [
       { pinNumber: '1', x: -2.0, y: -12.5, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
-      { pinNumber: '2', x: 2.0, y: -12.5, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+      // Outer return THT pad — bridged on the component side from inner spiral THT pad 'J'
+      { pinNumber: '2', x: 2.0, y: -12.5, padWidth: 1.6, padHeight: 1.6, shape: 'circle', drillDiameter: 0.8 },
+      { pinNumber: 'J', x: 8.5, y: -8.0, padWidth: 1.4, padHeight: 1.4, shape: 'circle', drillDiameter: 0.8, role: 'mechanical' },
     ],
     copperTraces: [
-      // Continuous 2-turn planar spiral from Pin 1 (-2, -12.5) to Pin 2 (2, -12.5)
+      // Non-crossing 2-turn planar spiral from Pin 1 (-2, -12.5) to inner THT jumper pad 'J' (8.5, -8.0)
       { x1: -2.0, y1: -12.5, x2: -12.5, y2: -12.5, widthMm: 0.8 },
       { x1: -12.5, y1: -12.5, x2: -12.5, y2: 12.5, widthMm: 0.8 },
       { x1: -12.5, y1: 12.5, x2: 12.5, y2: 12.5, widthMm: 0.8 },
@@ -420,8 +429,8 @@ const RAW_STANDARD_FOOTPRINTS: Record<string, ComponentFootprint> = {
       { x1: 12.5, y1: -10.5, x2: -10.5, y2: -10.5, widthMm: 0.8 },
       { x1: -10.5, y1: -10.5, x2: -10.5, y2: 10.5, widthMm: 0.8 },
       { x1: -10.5, y1: 10.5, x2: 10.5, y2: 10.5, widthMm: 0.8 },
-      { x1: 10.5, y1: 10.5, x2: 10.5, y2: -12.5, widthMm: 0.8 },
-      { x1: 10.5, y1: -12.5, x2: 2.0, y2: -12.5, widthMm: 0.8 },
+      { x1: 10.5, y1: 10.5, x2: 10.5, y2: -8.0, widthMm: 0.8 },
+      { x1: 10.5, y1: -8.0, x2: 8.5, y2: -8.0, widthMm: 0.8 },
     ],
     keepoutZone: { x: 0, y: 0, widthMm: 28.0, heightMm: 28.0, reason: 'PCB 13.56 MHz loop antenna clearance — no ground pour inside loop' },
   },
@@ -2301,25 +2310,65 @@ export function generateOnPcbAntennaFootprint(
   const desiredTurns = f < 500e3 ? 10 : f < 5e6 ? 6 : f < 50e6 ? 3 : f < 300e6 ? 2 : 1;
   const turns = Math.min(desiredTurns, maxFittingTurns);
   const traces: AntennaCopperTrace[] = [];
+  const pads: PadSpec[] = [
+    { pinNumber: '1', x: -2.0, y: -half, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
+    {
+      pinNumber: '2',
+      x: 2.0,
+      y: -half,
+      padWidth: turns > 1 ? 1.6 : 1.4,
+      padHeight: 1.6,
+      shape: turns > 1 ? 'circle' : 'rect',
+      drillDiameter: turns > 1 ? 0.8 : 0,
+    },
+  ];
 
-  // Continuous multi-turn planar spiral from Pin 1 (-2, -half) to Pin 2 (2, -half)
+  // Non-crossing planar spiral starting at Pin 1 (-2, -half).
+  // For a single-turn loop (turns === 1), the outer perimeter closes directly
+  // onto Pin 2 (+2, -half) with zero crossings. For multi-turn spirals
+  // (turns >= 2), the spiral terminates cleanly inside the innermost turn on a
+  // through-hole jumper pad ('J') so no copper ever crosses outer turns on the
+  // same layer; a component-side wire bridge connects 'J' to THT Pin 2.
   let cx = -2.0;
   let cy = -half;
   for (let t = 0; t < turns; t++) {
     const r = r2(half - t * step);
     const rNext = r2(half - (t + 1) * step);
     if (r <= 2) break;
-    // Left -> Top -> Right -> Bottom-right (step inward for next turn or finish at Pin 2)
     traces.push({ x1: cx, y1: cy, x2: -r, y2: cy, widthMm: traceW });
     traces.push({ x1: -r, y1: cy, x2: -r, y2: r, widthMm: traceW });
     traces.push({ x1: -r, y1: r, x2: r, y2: r, widthMm: traceW });
-    if (t < turns - 1 && rNext > 2) {
+    const isLast = t === turns - 1 || rNext <= 2;
+    if (!isLast) {
       traces.push({ x1: r, y1: r, x2: r, y2: -rNext, widthMm: traceW });
       cx = r;
       cy = -rNext;
-    } else {
+    } else if (t === 0) {
+      // Single-turn loop: close directly to Pin 2 at (2, -half) without crossings
       traces.push({ x1: r, y1: r, x2: r, y2: -half, widthMm: traceW });
       traces.push({ x1: r, y1: -half, x2: 2.0, y2: -half, widthMm: traceW });
+    } else {
+      // Multi-turn spiral: stop inside the innermost turn with clearance from
+      // y = -r and x = r, then step inward to the THT jumper pad ('J').
+      const padDia = 1.4;
+      const clearMm = r2(Math.max(step, padDia / 2 + traceW / 2 + 0.6));
+      const endY = r2(Math.min(0, -r + clearMm));
+      const stubX = r2(Math.min(r - 1.0, clearMm));
+      const endX = r2(r - stubX);
+      traces.push({ x1: r, y1: r, x2: r, y2: endY, widthMm: traceW });
+      if (stubX > 0.2) {
+        traces.push({ x1: r, y1: endY, x2: endX, y2: endY, widthMm: traceW });
+      }
+      pads.push({
+        pinNumber: 'J',
+        x: stubX > 0.2 ? endX : r,
+        y: endY,
+        padWidth: padDia,
+        padHeight: padDia,
+        shape: 'circle',
+        drillDiameter: 0.8,
+        role: 'mechanical',
+      });
     }
   }
 
@@ -2328,10 +2377,7 @@ export function generateOnPcbAntennaFootprint(
     name: `On-PCB Spiral Loop ${freqLabel} (${outerSize}×${outerSize}mm, ${turns}T)`,
     widthMm: r2(outerSize + 2),
     heightMm: r2(outerSize + 2),
-    pads: [
-      { pinNumber: '1', x: -2.0, y: -half, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
-      { pinNumber: '2', x: 2.0, y: -half, padWidth: 1.4, padHeight: 1.6, shape: 'rect', drillDiameter: 0 },
-    ],
+    pads,
     copperTraces: traces,
     keepoutZone: {
       x: 0,

@@ -8,6 +8,7 @@ import type { Node, NodeProps } from '@xyflow/react';
 import { useCanvasState } from '../canvasState';
 import type { LedNodeData } from '../../types/nodes';
 import { useDesignator } from './designatorContext';
+import { SliderNumberInput } from '../ui/SliderNumberInput';
 
 export function LEDProperties({ node, updateData, webcam }: NodePropertiesProps) {
   const { stream, videoRef, isRecordingWebcam, startRecordingWebcam } = webcam;
@@ -103,17 +104,17 @@ export function LEDProperties({ node, updateData, webcam }: NodePropertiesProps)
             )}
 
             <div className="mb-3">
-              <label className="block text-xs font-medium text-gray-700 mb-1">
-                Light Exposure (0-100%)
-              </label>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                disabled={!!node.data.isWebcamActive}
+              <SliderNumberInput
+                label="Light Exposure"
+                labelClassName="text-xs font-medium text-gray-700 dark:text-slate-300"
                 value={Math.round((node.data.lightLevel ?? 0) * 100)}
-                onChange={e => updateData('lightLevel', parseInt(e.target.value) / 100)}
-                className="w-full"
+                min={0}
+                max={100}
+                step={1}
+                integer
+                unit="%"
+                disabled={!!node.data.isWebcamActive}
+                onChange={v => updateData('lightLevel', v / 100)}
               />
               <div className="text-[9px] text-gray-400 mt-1">Simulates photocurrent generated when light shines on reverse-biased LED.</div>
             </div>

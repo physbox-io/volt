@@ -4,6 +4,7 @@ import type { NodePropertiesProps } from './registry';
 import { SchematicLabel } from './schematic';
 import { useDesignator } from './designatorContext';
 import { resolveVarcapFarads } from '../../utils/netlist/parts/varcap';
+import { SliderNumberInput } from '../ui/SliderNumberInput';
 
 type VarcapData = Record<string, unknown>;
 
@@ -21,21 +22,18 @@ export function VarcapProperties({ node, updateData }: NodePropertiesProps) {
 
   return (
     <div className="space-y-2.5 text-xs">
-      <div>
-        <div className="flex justify-between mb-0.5">
-          <label className="font-medium text-gray-700">Tuning Position</label>
-          <span className="font-mono text-gray-600">{posPct}% ({fmtCap(currentC)})</span>
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          value={posPct}
-          onChange={e => updateData('position', Number(e.target.value) / 100)}
-          className="w-full accent-blue-600"
-        />
-      </div>
+      <SliderNumberInput
+        label="Tuning Position"
+        value={posPct}
+        min={0}
+        max={100}
+        step={1}
+        integer
+        unit="%"
+        extraReadout={`(${fmtCap(currentC)})`}
+        accentClass="accent-blue-600"
+        onChange={v => updateData('position', v / 100)}
+      />
       <div>
         <label className="block font-medium text-gray-700 mb-1">Min Capacitance</label>
         <input

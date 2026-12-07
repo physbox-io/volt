@@ -336,12 +336,19 @@ export function saveMachiningSettings(options: Partial<PcbOptions>): void {
 // which is the board on the canvas, since a snapshot that does not match what
 // is on the canvas is refused by the exporter rather than used.
 
+let memoryLayoutSnapshot: PcbLayoutSnapshot | undefined;
+
 export function loadLayoutSnapshot(): PcbLayoutSnapshot | undefined {
+  if (memoryLayoutSnapshot) return memoryLayoutSnapshot;
   try {
     const raw = localStorage.getItem(PCB_LAYOUT_KEY);
     if (!raw) return undefined;
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as PcbLayoutSnapshot) : undefined;
+    if (parsed && typeof parsed === 'object') {
+      memoryLayoutSnapshot = parsed as PcbLayoutSnapshot;
+      return memoryLayoutSnapshot;
+    }
+    return undefined;
   } catch {
     return undefined;
   }
@@ -357,14 +364,20 @@ export function loadLayoutSnapshot(): PcbLayoutSnapshot | undefined {
  * somebody else's board sitting in a quota this app shares with its presets.
  */
 export function saveLayoutSnapshot(snapshot: PcbLayoutSnapshot | undefined | null): void {
-  try {
-    if (!snapshot) {
+  if (!snapshot) {
+    memoryLayoutSnapshot = undefined;
+    try {
       localStorage.removeItem(PCB_LAYOUT_KEY);
-      return;
+    } catch {
+      // Ignore storage errors when clearing.
     }
+    return;
+  }
+  memoryLayoutSnapshot = snapshot;
+  try {
     localStorage.setItem(PCB_LAYOUT_KEY, JSON.stringify(snapshot));
   } catch {
-    // Out of quota: the board is rebuilt by routing it again, which is slow
-    // but correct. Never worth failing a save the user asked for.
+    // Out of quota: the in-memory copy still serves repeated layout/preview
+    // calls in this session, and after a reload the board is rebuilt by routing.
   }
 }

@@ -9,33 +9,64 @@ import { NumberInput } from '@physbox-io/ui';
 import type { PwlPoint, ScopeNodeData } from '../../types/nodes';
 
 export function ScopeProperties({ node, updateData }: NodePropertiesProps) {
+  const vDivVal = Number.isFinite(node.data.vDiv as number) ? (node.data.vDiv as number) : null;
+  const tDivVal = Number.isFinite(node.data.tDiv as number) ? (node.data.tDiv as number) : null;
+  const vDivPreset = vDivVal === null ? 'auto' : (VDIV_STEPS.includes(vDivVal) ? String(vDivVal) : 'custom');
+  const tDivPreset = tDivVal === null ? 'auto' : (TDIV_STEPS.includes(tDivVal) ? String(tDivVal) : 'custom');
+
   return (
     <>
       <div className="mb-3">
-        <label className="block text-xs font-medium text-gray-700 mb-1">V/div</label>
-        <NumberInput
-          allowEmpty
-          step={0.1}
-          min={0.01}
-          value={Number.isFinite(node.data.vDiv as number) ? (node.data.vDiv as number) : null}
-          onChange={v => updateData('vDiv', v ?? undefined)}
-          placeholder="Auto"
-          className="w-full text-sm border border-gray-300 rounded px-2 py-1"
-        />
-        <div className="text-[10px] text-gray-400 mt-0.5">Leave empty for auto-detect</div>
+        <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">V/div</label>
+        <div className="flex gap-1.5">
+          <select
+            value={vDivPreset}
+            onChange={e => updateData('vDiv', e.target.value === 'auto' ? undefined : Number(e.target.value))}
+            className="text-xs border border-gray-300 dark:border-slate-700 rounded px-1.5 py-1 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 cursor-pointer"
+          >
+            <option value="auto">Auto</option>
+            {VDIV_STEPS.map(s => (
+              <option key={s} value={String(s)}>{s} V</option>
+            ))}
+            {vDivPreset === 'custom' && <option value="custom">Custom</option>}
+          </select>
+          <NumberInput
+            allowEmpty
+            step={0.1}
+            min={0.01}
+            value={vDivVal}
+            onChange={v => updateData('vDiv', v ?? undefined)}
+            placeholder="Auto"
+            className="flex-1 min-w-0 text-sm border border-gray-300 dark:border-slate-700 rounded px-2 py-1 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+          />
+        </div>
+        <div className="text-[10px] text-gray-400 mt-0.5">Pick a step or type any value; clear for auto</div>
       </div>
       <div className="mb-3">
-        <label className="block text-xs font-medium text-gray-700 mb-1">Time/div (ms)</label>
-        <NumberInput
-          allowEmpty
-          step={0.1}
-          min={0.001}
-          value={Number.isFinite(node.data.tDiv as number) ? (node.data.tDiv as number) : null}
-          onChange={v => updateData('tDiv', v ?? undefined)}
-          placeholder="Auto"
-          className="w-full text-sm border border-gray-300 rounded px-2 py-1"
-        />
-        <div className="text-[10px] text-gray-400 mt-0.5">Leave empty for auto-detect</div>
+        <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Time/div (ms)</label>
+        <div className="flex gap-1.5">
+          <select
+            value={tDivPreset}
+            onChange={e => updateData('tDiv', e.target.value === 'auto' ? undefined : Number(e.target.value))}
+            className="text-xs border border-gray-300 dark:border-slate-700 rounded px-1.5 py-1 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 cursor-pointer"
+          >
+            <option value="auto">Auto</option>
+            {TDIV_STEPS.map(s => (
+              <option key={s} value={String(s)}>{s >= 1 ? `${s} ms` : `${s * 1000} µs`}</option>
+            ))}
+            {tDivPreset === 'custom' && <option value="custom">Custom</option>}
+          </select>
+          <NumberInput
+            allowEmpty
+            step={0.1}
+            min={0.001}
+            value={tDivVal}
+            onChange={v => updateData('tDiv', v ?? undefined)}
+            placeholder="Auto"
+            className="flex-1 min-w-0 text-sm border border-gray-300 dark:border-slate-700 rounded px-2 py-1 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+          />
+        </div>
+        <div className="text-[10px] text-gray-400 mt-0.5">Pick a step or type any value; clear for auto</div>
       </div>
       <div className="mb-3 flex items-center gap-2">
         <input type="checkbox" id="scope-fft" checked={!!node.data.showFFT} onChange={e => updateData('showFFT', e.target.checked)} />
@@ -71,6 +102,8 @@ function pickStep(range: number, divs: number, steps: number[]): number {
 }
 
 const MAX_SCOPE_SVG_POINTS = 400;
+const SCOPE_V_DIVS = 4;
+const SCOPE_H_DIVS = 10;
 
 function buildScopePolylinePoints(
   points: PwlPoint[],
@@ -79,9 +112,9 @@ function buildScopePolylinePoints(
   tDiv: number
 ): string | null {
   if (points.length === 0) return null;
-  const totalV = vDiv * 4;
+  const totalV = vDiv * SCOPE_V_DIVS;
   const minV = vCenter - totalV / 2;
-  const maxT = tDiv * 10;
+  const maxT = tDiv * SCOPE_H_DIVS;
 
   let visibleCount = 0;
   for (let i = 0; i < points.length; i++) {
@@ -145,8 +178,8 @@ export const ScopeNode = memo(function ScopeNode({ id, data, selected }: NodePro
     const vRange = hasV ? maxV - minV : 10;
     const tRange = Number.isFinite(maxT) ? maxT : 1000;
     return {
-      autoVDiv: pickStep(Math.max(vRange, 0.1), 4, VDIV_STEPS),
-      autoTDiv: pickStep(Math.max(tRange, 0.1), 10, TDIV_STEPS),
+      autoVDiv: pickStep(Math.max(vRange, 0.1), SCOPE_V_DIVS, VDIV_STEPS),
+      autoTDiv: pickStep(Math.max(tRange, 0.1), SCOPE_H_DIVS, TDIV_STEPS),
       vCenter: hasV ? (maxV + minV) / 2 : 0,
     };
   }, [points1, points2]);
@@ -248,14 +281,18 @@ export const ScopeNode = memo(function ScopeNode({ id, data, selected }: NodePro
 
       {/* Plot area */}
       <div className="bg-black w-full flex-1 rounded border border-gray-600 overflow-hidden relative flex items-center justify-center">
-        {/* Grid */}
+        {/* Grid: SCOPE_H_DIVS horizontal divisions × SCOPE_V_DIVS vertical divisions */}
         <svg width="100%" height="100%" viewBox="0 0 100 60" preserveAspectRatio="none" className="absolute inset-0 opacity-20">
-          <line x1="0" y1="30" x2="100" y2="30" stroke="white" strokeWidth="0.5" />
-          <line x1="50" y1="0" x2="50" y2="60" stroke="white" strokeWidth="0.5" />
-          <line x1="0" y1="15" x2="100" y2="15" stroke="white" strokeWidth="0.2" />
-          <line x1="0" y1="45" x2="100" y2="45" stroke="white" strokeWidth="0.2" />
-          <line x1="25" y1="0" x2="25" y2="60" stroke="white" strokeWidth="0.2" />
-          <line x1="75" y1="0" x2="75" y2="60" stroke="white" strokeWidth="0.2" />
+          {Array.from({ length: SCOPE_V_DIVS - 1 }, (_, i) => {
+            const y = ((i + 1) / SCOPE_V_DIVS) * 60;
+            const isCenter = i + 1 === SCOPE_V_DIVS / 2;
+            return <line key={`h-${i}`} x1="0" y1={y} x2="100" y2={y} stroke="white" strokeWidth={isCenter ? '0.5' : '0.2'} />;
+          })}
+          {Array.from({ length: SCOPE_H_DIVS - 1 }, (_, i) => {
+            const x = ((i + 1) / SCOPE_H_DIVS) * 100;
+            const isCenter = i + 1 === SCOPE_H_DIVS / 2;
+            return <line key={`v-${i}`} x1={x} y1="0" x2={x} y2="60" stroke="white" strokeWidth={isCenter ? '0.5' : '0.2'} />;
+          })}
         </svg>
 
         {hasData ? (

@@ -17,6 +17,7 @@ import { readEndState } from './utils/simState';
 import { parseEngValue } from './utils/engValue';
 import { getEffectiveMcuConfig } from './utils/mcuConfig';
 import { buildNetlistResultIndex, findNetGraph } from './utils/netlistResult';
+import { isPhysical } from './utils/pcbNets';
 import { isPortConnected } from './utils/graphTopology';
 import {
   copySelection,
@@ -354,6 +355,10 @@ export default function App() {
     [],
   );
   const selectedNode = useMemo(() => nodes.find(n => n.selected) ?? null, [nodes]);
+  const selectedPhysicalCount = useMemo(
+    () => nodes.filter(n => n.selected && isPhysical(n.type)).length,
+    [nodes]
+  );
   const [isPropertiesRequested, setIsPropertiesRequested] = useState(false);
   const isPropertiesOpen = isPropertiesRequested && selectedNode !== null;
   const [probeMode, setProbeMode] = useState(false);
@@ -2346,6 +2351,7 @@ export default function App() {
         {selectedNode && (
           <PropertiesPanel
             selectedNode={selectedNode}
+            selectedPhysicalCount={selectedPhysicalCount}
             designator={designators[selectedNode.id]}
             setNodes={setNodes}
             setEdges={setEdges}

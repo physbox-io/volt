@@ -3,7 +3,14 @@ import type { Node, Edge } from '@xyflow/react';
 import { Simulation } from 'eecircuit-engine';
 import { generateSpiceNetlist, estimateCircuitMaxFreqHz, recommendRfSimWindow } from '../src/utils/spice';
 import { dbmToVocPeak, vocPeakToDbm, noiseFloorToVrms } from '../src/utils/netlist/parts/rfSource';
-import { computeSpectrum, resampleUniform, demodulateIQConstellation } from '../src/utils/fft';
+import {
+  computeSpectrum,
+  decimateSpectrumBins,
+  resampleUniform,
+  demodulateIQConstellation,
+  resolveSpectrumTarget,
+  type SpectrumBin,
+} from '../src/utils/fft';
 import { buildBodeTrace, bandpassMetrics, computeRfLoadMetrics } from '../src/utils/analysisResults';
 import { resolveFootprint } from '../src/utils/pcbFootprints';
 import { generatePcbLayout } from '../src/utils/pcbExporter';
@@ -197,6 +204,101 @@ describe('Uniform-resampling FFT, RF spectrum, bandpass metrics & on-PCB antenna
     const analyticalNoiseDbmHz = 10 * Math.log10((sigma * sigma) / (50 * (spec.sampleRateHz / 2))) + 30;
     expect(Math.abs(spec.noiseFloorDbmHz - analyticalNoiseDbmHz)).toBeLessThan(2.5);
     expect(spec.snrDb).toBeGreaterThan(25);
+  });
+
+  it('decimateSpectrumBins preserves DC, ELF carrier, and audio peaks across stride buckets', () => {
+    // Mixed ELF (7.68 Hz) + audio (950 Hz) with 4096 bins at ~4.267 Hz/bin, decimated to 256 bins (stride ~16)
+    const binWidth = 4.2666667;
+    const bins: SpectrumBin[] = Array.from({ length: 4096 }, (_, i) => ({
+      freq: i * binWidth,
+      magDbv: -100,
+      magDbm: -87,
+    }));
+    // Put ELF carrier at bin 2 (~8.53 Hz, closest to 7.68 Hz — naive stride=16 would pick bin 0, 16, 32... and drop bin 2!)
+    bins[2] = { freq: 2 * binWidth, magDbv: -6, magDbm: 7 };
+    // Put audio tone at bin 223 (~951.5 Hz — not a multiple of 16)
+    bins[223] = { freq: 223 * binWidth, magDbv: -12, magDbm: 1 };
+    // Put a competing stronger tone in the same first bucket as the carrier to verify carrierFreqHz pinning
+    bins[5] = { freq: 5 * binWidth, magDbv: -2, magDbm: 11 };
+
+    const decimated = decimateSpectrumBins(bins, 256, 2 * binWidth);
+    expect(decimated.length).toBeLessThanOrEqual(256);
+    expect(decimated[0].freq).toBe(0);
+    // Strictly ascending frequency order, no duplicates
+    for (let i = 1; i < decimated.length; i++) {
+      expect(decimated[i].freq).toBeGreaterThan(decimated[i - 1].freq);
+    }
+    // Both the pinned ELF carrier (bin 2), the stronger tone in bucket 0 (bin 5), and the 950 Hz audio peak (bin 223) are retained
+    expect(decimated.some(b => Math.abs(b.freq - 2 * binWidth) < 1e-6 && b.magDbv === -6)).toBe(true);
+    expect(decimated.some(b => Math.abs(b.freq - 5 * binWidth) < 1e-6 && b.magDbv === -2)).toBe(true);
+    expect(decimated.some(b => Math.abs(b.freq - 223 * binWidth) < 1e-6 && b.magDbv === -12)).toBe(true);
+  });
+
+  it('resolveSpectrumTarget resolves outputNet to matching scope channel/speaker and errors on unprobed nets', () => {
+    const mkPts = (scale: number) => Array.from({ length: 16 }, (_, i) => ({ t: i, v: scale * Math.sin(i) }));
+    const ptsN3 = mkPts(1);
+    const ptsN9 = mkPts(2);
+    const ptsN12 = mkPts(3);
+
+    const nodes: Node[] = [
+      node('scope1', 'scope', { voltageData1: ptsN3, voltageData2: ptsN9 }),
+      node('spk1', 'speaker', { voltageData: ptsN12 }),
+      node('r1', 'resistor', { resistance: 1000 }),
+    ];
+    const portToNet: Record<string, string> = {
+      'scope1-ch1': 'N3',
+      'scope1-ch2': 'N9',
+      'scope1-gnd': '0',
+      'spk1-in': 'N12',
+      'spk1-gnd': '0',
+      'r1-in': 'N99',
+      'r1-out': '0',
+    };
+
+    // outputNet matching scope channel 2 resolves to ch2 (NOT ch1!)
+    const resN9 = resolveSpectrumTarget(nodes, portToNet, { outputNet: 'N9' });
+    expect(resN9.ok).toBe(true);
+    if (resN9.ok) {
+      expect(resN9.source.nodeId).toBe('scope1');
+      expect(resN9.source.channel).toBe(2);
+      expect(resN9.source.outputNet).toBe('N9');
+      expect(resN9.source.points).toBe(ptsN9);
+    }
+
+    // outputNet matching speaker resolves to spk1
+    const resN12 = resolveSpectrumTarget(nodes, portToNet, { outputNet: 'n12' });
+    expect(resN12.ok).toBe(true);
+    if (resN12.ok) {
+      expect(resN12.source.nodeId).toBe('spk1');
+      expect(resN12.source.outputNet).toBe('N12');
+      expect(resN12.source.points).toBe(ptsN12);
+    }
+
+    // outputNet given as node ID still works and resolves outputNet from portToNet
+    const resByNode = resolveSpectrumTarget(nodes, portToNet, { outputNet: 'spk1' });
+    expect(resByNode.ok).toBe(true);
+    if (resByNode.ok) {
+      expect(resByNode.source.nodeId).toBe('spk1');
+      expect(resByNode.source.outputNet).toBe('N12');
+    }
+
+    // Explicitly requesting an unprobed net returns an error listing nets that DO have waveforms
+    const resMissing = resolveSpectrumTarget(nodes, portToNet, { outputNet: 'N99' });
+    expect(resMissing.ok).toBe(false);
+    if (!resMissing.ok && 'error' in resMissing) {
+      expect(resMissing.error).toContain('N99');
+      expect(resMissing.availableNets).toEqual(expect.arrayContaining(['N3', 'N9', 'N12']));
+      expect(resMissing.availableNodes).toEqual(expect.arrayContaining(['scope1', 'spk1']));
+    }
+
+    // Default (no outputNet/nodeId) picks scope1 ch1 and reports outputNet: 'N3'
+    const resDefault = resolveSpectrumTarget(nodes, portToNet);
+    expect(resDefault.ok).toBe(true);
+    if (resDefault.ok) {
+      expect(resDefault.source.nodeId).toBe('scope1');
+      expect(resDefault.source.channel).toBe(1);
+      expect(resDefault.source.outputNet).toBe('N3');
+    }
   });
 
   it('demodulates clean QPSK passband signal with low EVM', () => {

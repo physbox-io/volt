@@ -329,6 +329,256 @@ export function computeSpectrum(
   };
 }
 
+/**
+ * Peak-preserving (max-magnitude) bucket decimation for FFT spectrum bins.
+ * Always retains DC bin 0 and the carrier peak bin (when `carrierFreqHz` is given),
+ * and selects the highest-magnitude bin within each stride bucket so narrowband
+ * low-frequency/carrier/audio peaks are never skipped by uniform striding.
+ */
+export function decimateSpectrumBins(
+  bins: SpectrumBin[],
+  maxBins: number,
+  carrierFreqHz?: number,
+): SpectrumBin[] {
+  const n = bins.length;
+  if (n === 0) return [];
+  const limit = Math.max(1, Math.round(maxBins));
+  if (n <= limit) return bins.slice();
+  if (limit === 1) return [bins[0]];
+
+  const selected = new Set<number>([0]);
+
+  let carrierIdx = -1;
+  if (typeof carrierFreqHz === 'number' && Number.isFinite(carrierFreqHz) && carrierFreqHz > 0) {
+    let bestDist = Infinity;
+    for (let i = 1; i < n; i++) {
+      const d = Math.abs(bins[i].freq - carrierFreqHz);
+      if (d < bestDist) {
+        bestDist = d;
+        carrierIdx = i;
+      }
+    }
+    if (carrierIdx > 0) selected.add(carrierIdx);
+  }
+
+  const bucketCount = limit - selected.size;
+  if (bucketCount > 0) {
+    const span = n - 1;
+    for (let b = 0; b < bucketCount; b++) {
+      const start = 1 + Math.floor((b * span) / bucketCount);
+      const end = Math.min(n, 1 + Math.floor(((b + 1) * span) / bucketCount));
+      if (start >= end) continue;
+      let bestIdx = start;
+      let bestMag = bins[start].magDbv;
+      for (let i = start + 1; i < end; i++) {
+        if (bins[i].magDbv > bestMag) {
+          bestMag = bins[i].magDbv;
+          bestIdx = i;
+        }
+      }
+      selected.add(bestIdx);
+    }
+  }
+
+  return [...selected].sort((a, b) => a - b).map(i => bins[i]);
+}
+
+export interface SpectrumWaveformPoint {
+  t?: number;
+  v?: number;
+}
+
+export interface SpectrumNodeLike {
+  id: string;
+  type?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface ResolvedSpectrumSource {
+  nodeId: string;
+  channel?: 1 | 2;
+  outputNet?: string;
+  points: SpectrumWaveformPoint[];
+}
+
+export type ResolveSpectrumResult =
+  | { ok: true; source: ResolvedSpectrumSource }
+  | { ok: false; error: string; availableNets: string[]; availableNodes: string[] };
+
+interface InternalSpectrumCandidate extends ResolvedSpectrumSource {
+  priority: number;
+}
+
+function isValidWaveformPoints(arr: unknown): arr is SpectrumWaveformPoint[] {
+  return Array.isArray(arr) && arr.length > 4;
+}
+
+function findFallbackNodeNet(nodeId: string, portToNet: Record<string, string>): string | undefined {
+  const preferred = [`${nodeId}-ch1`, `${nodeId}-in`, `${nodeId}-out`, `${nodeId}-pos`];
+  for (const key of preferred) {
+    const net = portToNet[key];
+    if (net && net !== '0') return net;
+  }
+  const prefix = `${nodeId}-`;
+  for (const [port, net] of Object.entries(portToNet)) {
+    if (port.startsWith(prefix) && net && net !== '0') return net;
+  }
+  return undefined;
+}
+
+/**
+ * Resolves which node/channel waveform to feed into `computeSpectrum` given optional
+ * `nodeId`, `outputNet` (SPICE net name like `'N3'` or node ID), and `channel` (1 | 2).
+ * Never silently falls back to a different net when `outputNet` or `nodeId` was explicitly requested.
+ */
+export function resolveSpectrumTarget(
+  nodes: SpectrumNodeLike[],
+  portToNet: Record<string, string>,
+  options: { nodeId?: string; outputNet?: string; channel?: number } = {},
+): ResolveSpectrumResult {
+  const candidates: InternalSpectrumCandidate[] = [];
+
+  for (const n of nodes) {
+    const data = n.data;
+    if (!data) continue;
+
+    if (n.type === 'scope') {
+      const ch1 = isValidWaveformPoints(data.voltageData1)
+        ? data.voltageData1
+        : (isValidWaveformPoints(data.voltageData) ? data.voltageData : undefined);
+      const ch2 = isValidWaveformPoints(data.voltageData2) ? data.voltageData2 : undefined;
+      if (ch1) {
+        candidates.push({
+          nodeId: n.id,
+          channel: 1,
+          outputNet: portToNet[`${n.id}-ch1`],
+          points: ch1,
+          priority: 0,
+        });
+      }
+      if (ch2) {
+        candidates.push({
+          nodeId: n.id,
+          channel: 2,
+          outputNet: portToNet[`${n.id}-ch2`],
+          points: ch2,
+          priority: 1,
+        });
+      }
+    } else if (n.type === 'speaker') {
+      if (isValidWaveformPoints(data.voltageData)) {
+        candidates.push({
+          nodeId: n.id,
+          outputNet: portToNet[`${n.id}-in`],
+          points: data.voltageData,
+          priority: 2,
+        });
+      }
+    } else if (n.type === 'multimeter' && data.mode !== 'current') {
+      const va = data.voltage_array;
+      const tp = data.time_points;
+      if (Array.isArray(va) && Array.isArray(tp) && va.length > 4 && tp.length > 4) {
+        const len = Math.min(va.length, tp.length);
+        const pts: SpectrumWaveformPoint[] = new Array(len);
+        for (let i = 0; i < len; i++) {
+          pts[i] = { t: Number(tp[i]), v: Number(va[i]) };
+        }
+        candidates.push({
+          nodeId: n.id,
+          outputNet: portToNet[`${n.id}-pos`],
+          points: pts,
+          priority: 3,
+        });
+      }
+    } else {
+      const ch1 = isValidWaveformPoints(data.voltageData1) ? data.voltageData1 : undefined;
+      const ch2 = isValidWaveformPoints(data.voltageData2) ? data.voltageData2 : undefined;
+      const vd = isValidWaveformPoints(data.voltageData) ? data.voltageData : undefined;
+      const fallbackNet = findFallbackNodeNet(n.id, portToNet);
+      if (ch1) {
+        candidates.push({ nodeId: n.id, channel: 1, outputNet: fallbackNet, points: ch1, priority: 4 });
+      }
+      if (ch2) {
+        candidates.push({ nodeId: n.id, channel: 2, outputNet: fallbackNet, points: ch2, priority: 5 });
+      }
+      if (!ch1 && !ch2 && vd) {
+        candidates.push({ nodeId: n.id, outputNet: fallbackNet, points: vd, priority: 4 });
+      }
+    }
+  }
+
+  const availableNets = [...new Set(candidates.map(c => c.outputNet).filter((v): v is string => Boolean(v)))];
+  const availableNodes = [...new Set(candidates.map(c => c.nodeId))];
+
+  const reqNodeId = typeof options.nodeId === 'string' ? options.nodeId.trim() : '';
+  const reqOutputNet = typeof options.outputNet === 'string' ? options.outputNet.trim() : '';
+  const wantedCh: 1 | 2 | undefined = options.channel === 2 ? 2 : (options.channel === 1 ? 1 : undefined);
+
+  const pickBest = (list: InternalSpectrumCandidate[]): ResolvedSpectrumSource => {
+    const sorted = [...list].sort((a, b) => {
+      if (wantedCh !== undefined) {
+        const am = a.channel === wantedCh ? 0 : 1;
+        const bm = b.channel === wantedCh ? 0 : 1;
+        if (am !== bm) return am - bm;
+      }
+      return a.priority - b.priority;
+    });
+    const { priority: _p, ...rest } = sorted[0];
+    return rest;
+  };
+
+  const matchByNet = (netName: string): InternalSpectrumCandidate[] => {
+    const exact = candidates.filter(c => c.outputNet === netName);
+    if (exact.length > 0) return exact;
+    const lower = netName.toLowerCase();
+    return candidates.filter(c => c.outputNet?.toLowerCase() === lower);
+  };
+
+  if (reqNodeId) {
+    const byNode = candidates.filter(c => c.nodeId === reqNodeId);
+    if (byNode.length > 0) {
+      if (reqOutputNet) {
+        const lower = reqOutputNet.toLowerCase();
+        const byNodeAndNet = byNode.filter(c => c.outputNet === reqOutputNet || c.outputNet?.toLowerCase() === lower);
+        if (byNodeAndNet.length > 0) return { ok: true, source: pickBest(byNodeAndNet) };
+      }
+      return { ok: true, source: pickBest(byNode) };
+    }
+    const byNet = matchByNet(reqNodeId);
+    if (byNet.length > 0) return { ok: true, source: pickBest(byNet) };
+    return {
+      ok: false,
+      error: `No transient waveform data found for '${reqNodeId}'. Nets with waveform data: ${availableNets.join(', ') || '(none)'} (nodes: ${availableNodes.join(', ') || '(none)'}).`,
+      availableNets,
+      availableNodes,
+    };
+  }
+
+  if (reqOutputNet) {
+    const byNode = candidates.filter(c => c.nodeId === reqOutputNet);
+    if (byNode.length > 0) return { ok: true, source: pickBest(byNode) };
+    const byNet = matchByNet(reqOutputNet);
+    if (byNet.length > 0) return { ok: true, source: pickBest(byNet) };
+    return {
+      ok: false,
+      error: `No node or scope channel with transient waveform data is connected to net '${reqOutputNet}'. Nets with waveform data: ${availableNets.join(', ') || '(none)'} (nodes: ${availableNodes.join(', ') || '(none)'}). Attach a scope channel or speaker to '${reqOutputNet}' and re-run simulation.`,
+      availableNets,
+      availableNodes,
+    };
+  }
+
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      error: 'No node with transient waveform data found. Run a simulation first or attach a scope.',
+      availableNets,
+      availableNodes,
+    };
+  }
+
+  return { ok: true, source: pickBest(candidates) };
+}
+
 export interface IQConstellationResult {
   points: { i: number; q: number }[];
   evmPct: number;

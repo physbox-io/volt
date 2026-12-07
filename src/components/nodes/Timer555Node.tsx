@@ -2,7 +2,6 @@ import { Handle, Position } from '@xyflow/react';
 import type { Node, NodeProps } from '@xyflow/react';
 import type { BaseNodeData } from '../../types/nodes';
 import { DEVICE_CARD_DARK } from './schematicStyle';
-import { SchematicLabel } from './schematic';
 import { useDesignator } from './designatorContext';
 
 export function Timer555Node({ id, data }: NodeProps<Node<BaseNodeData>>) {
@@ -11,7 +10,10 @@ export function Timer555Node({ id, data }: NodeProps<Node<BaseNodeData>>) {
     <div className={`${DEVICE_CARD_DARK} px-2 pt-[3px] pb-2 w-24 flex flex-col relative`}>
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3 h-1.5 bg-slate-900 rounded-b-full"></div>
       {/* Header is PIN_ROW_TOP tall (see nodeGeometry.getHandleCoord). */}
-      <div className="h-5 flex items-end justify-center text-slate-100 font-semibold font-mono text-[9px] tracking-wide leading-none pb-1">NE555</div>
+      <div className="h-5 flex items-end justify-center gap-1 font-mono text-[9px] tracking-wide leading-none pb-1">
+        <span className="text-slate-400 font-medium">{designator}</span>
+        <span className="text-slate-100 font-semibold">NE555</span>
+      </div>
       
       <div className="flex justify-between w-full">
         <div className="flex flex-col">
@@ -60,7 +62,6 @@ export function Timer555Node({ id, data }: NodeProps<Node<BaseNodeData>>) {
           </div>
         </div>
       </div>
-      <SchematicLabel placement="above" name={designator} />
     </div>
   );
 }

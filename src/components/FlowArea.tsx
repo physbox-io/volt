@@ -571,6 +571,17 @@ export const FlowArea = memo(function FlowArea({
   // Read viewport scale and offsets to position the preview dot overlay correctly
   const { zoom, x: vpX, y: vpY } = getViewport();
 
+  const renderedNodes = useMemo(
+    () =>
+      nodes.map(n => {
+        const simOnly = Boolean((n.data as Record<string, unknown> | undefined)?.excludeFromPcb);
+        if (!simOnly) return n;
+        const cls = n.className ? `${n.className} node-sim-only` : 'node-sim-only';
+        return { ...n, className: cls };
+      }),
+    [nodes]
+  );
+
   return (
     <DesignatorContext.Provider value={designators ?? EMPTY_DESIGNATORS}>
     <div 
@@ -580,7 +591,7 @@ export const FlowArea = memo(function FlowArea({
       onMouseMove={handleMouseMove}
     >
       <ReactFlow
-        nodes={nodes}
+        nodes={renderedNodes}
         edges={drawnEdges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}

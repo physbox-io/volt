@@ -16,6 +16,8 @@
 
 import type { Edge, Node } from '@xyflow/react';
 import {
+  projectLayoutEdges,
+  projectLayoutNodes,
   restorePcbLayout,
   validatePcbOptions,
   type PcbLayoutResult,
@@ -25,31 +27,6 @@ import { layoutWithOverrides } from './pcbNudge';
 import { loadLayoutSnapshot, loadMachiningSettings, saveLayoutSnapshot } from './storage';
 
 import type { PcbLayoutRequest, PcbLayoutResponse } from '../workers/pcbLayout.worker';
-
-/** Strip non-cloneable / bulky simulation traces before posting nodes/edges to a Worker. */
-function cloneableCircuit(nodes: Node[], edges: Edge[]) {
-  const cleanNodes = nodes.map(n => {
-    const d = (n.data ?? {}) as Record<string, unknown>;
-    const cleanData: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(d)) {
-      if (
-        k === 'voltageData' || k === 'voltageData1' || k === 'voltageData2' ||
-        k === 'current_array' || k === 'time_points' || k === 'timePoints' ||
-        typeof v === 'function'
-      ) continue;
-      cleanData[k] = v;
-    }
-    return { id: n.id, type: n.type, position: n.position, data: cleanData };
-  });
-  const cleanEdges = edges.map(e => ({
-    id: e.id,
-    source: e.source,
-    target: e.target,
-    sourceHandle: e.sourceHandle,
-    targetHandle: e.targetHandle,
-  }));
-  return { cleanNodes, cleanEdges };
-}
 
 function runLayoutInWorker(
   nodes: Node[],
@@ -91,12 +68,14 @@ function runLayoutInWorker(
       resolve(layoutWithOverrides(nodes, edges, options));
     };
 
-    const { cleanNodes, cleanEdges } = cloneableCircuit(nodes, edges);
+    // Project with the exact same helpers `layoutBoardKey` uses so the
+    // snapshot key computed in the worker matches `restorePcbLayout` on the
+    // main thread (e.g. preserving edge `type`/`data` and node data shape).
     worker.postMessage({
       type: 'LAYOUT',
       id,
-      nodes: cleanNodes,
-      edges: cleanEdges,
+      nodes: projectLayoutNodes(nodes),
+      edges: projectLayoutEdges(edges),
       options,
     } satisfies PcbLayoutRequest);
   });
