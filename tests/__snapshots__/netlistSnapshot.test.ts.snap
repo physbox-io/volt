@@ -906,7 +906,7 @@ R_scope_ch1_scope1 N5 0 1G
 R_scope_ch2_scope1 NC_scope1_ch2 0 1G
 R_shunt_NC_scope1_ch2 NC_scope1_ch2 0 1G
 .save all
-.tran 1m 0.0002s 0 1u uic
+.tran 1m 0.0002s 0 100n uic
 .end
 "
 `;
@@ -1256,7 +1256,7 @@ R_g_g g 0 100Meg
 .ENDS BCDDEC_dec1
 R_shunt_NC_cnt1_rco NC_cnt1_rco 0 1G
 .save all
-.tran 1m 0.08s
+.tran 1m 0.08s 0 500u
 .end
 "
 `;
@@ -4094,7 +4094,7 @@ R_scope_ch1_scope1 N1 0 1G
 R_scope_ch2_scope1 N4 0 1G
 .model SW_CMP_cmp1 sw(vt=0 vh=0.005 ron=20 roff=10MEG)
 .save all
-.tran 0.05m 0.04s 0 0.05m
+.tran 0.05m 0.05s 0 0.05m
 .end
 "
 `;
@@ -4132,13 +4132,29 @@ R_scope_ch2_scope1 N4 0 1G
 
 exports[`the netlist each preset writes > pllSynthesizer: operating point 1`] = `
 "Circuit Simulation
-V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00025 0.0005)
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.0008333333333333334 0.0016666666666666668)
 R_pll_ref_pll1 N1 0 10MEG
 R_pll_sig_pll1 N2 0 10MEG
 R_pll_vin_pll1 N4 0 10MEG
-B_pll_pc_pll1 int_pllpc_pll1 0 V = 5 * (0.5 - 0.5 * (tanh(20 * ((V(N1) - V(0)) - 2.5))) * (tanh(20 * ((V(N2) - V(0)) - 2.5))))
-R_pll_pc_pll1 int_pllpc_pll1 N3 1k
-B_pll_f_pll1 int_pllf_pll1 0 V = (5000 - 0.5 * ((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4)))) + sqrt((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4))))^2 + 1e-4)))
+V_pll_hi_pll1 int_pllhi_pll1 0 DC 5
+A_pll_adc_pll1 [N1 N2 int_pllhi_pll1] [dref_pll1 dsig_pll1 dhi_pll1] adc_pll_pll1
+.model adc_pll_pll1 adc_bridge(in_low=1.5 in_high=3.5)
+A_pll_pfd_up_pll1 dhi_pll1 dref_pll1 NULL drst_pll1 dup_pll1 dnup_pll1 dff_pfd_pll1
+A_pll_pfd_dn_pll1 dhi_pll1 dsig_pll1 NULL drst_pll1 ddn_pll1 dndn_pll1 dff_pfd_pll1
+A_pll_pfd_rst_pll1 [dup_pll1 ddn_pll1] drst_pll1 and_pfd_pll1
+.model dff_pfd_pll1 d_dff(clk_delay=2n reset_delay=5n ic=0 rise_delay=2n fall_delay=2n)
+.model and_pfd_pll1 d_and(rise_delay=10n fall_delay=2n)
+A_pll_pfd_dac_pll1 [dup_pll1 ddn_pll1] [int_pllup_pll1 int_plldn_pll1] dac_pfd_pll1
+.model dac_pfd_pll1 dac_bridge(out_low=0 out_high=1 out_undef=0 t_rise=5n t_fall=5n)
+R_pll_up_pll1 int_pllup_pll1 0 100MEG
+R_pll_dn_pll1 int_plldn_pll1 0 100MEG
+V_pll_vdd_pll1 int_pllvdd_pll1 0 DC 5
+B_pll_pc_pll1 0 N3 I = 0.5m * (V(int_pllup_pll1) - V(int_plldn_pll1))
+D_pll_clo_pll1 0 N3 D_PLL_CLAMP_pll1
+D_pll_chi_pll1 N3 int_pllvdd_pll1 D_PLL_CLAMP_pll1
+.model D_PLL_CLAMP_pll1 D(IS=1e-9 N=0.5 RS=10)
+R_pll_pc_pll1 N3 0 100MEG
+B_pll_f_pll1 int_pllf_pll1 0 V = (1600 - 0.5 * ((1600 - (200 + 0.5 * (((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200) + sqrt(((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200)^2 + 1e-4)))) + sqrt((1600 - (200 + 0.5 * (((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200) + sqrt(((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200)^2 + 1e-4))))^2 + 1e-4)))
 R_pll_f_pll1 int_pllf_pll1 0 1G
 B_pll_phi_pll1 0 int_pllp_pll1 I = 0.00000628319 * tanh(time / 1e-9) * V(int_pllf_pll1)
 C_pll_phi_pll1 int_pllp_pll1 0 1u
@@ -4146,9 +4162,9 @@ R_pll_phi_pll1 int_pllp_pll1 0 1G
 B_pll_vco_pll1 int_pllv_pll1 0 V = 5 * (0.5 + 0.5 * tanh(10 * sin(V(int_pllp_pll1))))
 R_pll_vco_pll1 int_pllv_pll1 N2 100
 R_r_lf N3 N4 10000
-C_c_lf N4 0 1e-7
-R_scope_ch1_scope1 N1 0 1G
-R_scope_ch2_scope1 N2 0 1G
+C_c_lf N4 0 4.7e-7
+R_scope_ch1_scope1 N2 0 1G
+R_scope_ch2_scope1 N4 0 1G
 .save all
 .op
 .end
@@ -4157,13 +4173,29 @@ R_scope_ch2_scope1 N2 0 1G
 
 exports[`the netlist each preset writes > pllSynthesizer: transient 1`] = `
 "Circuit Simulation
-V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00025 0.0005)
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.0008333333333333334 0.0016666666666666668)
 R_pll_ref_pll1 N1 0 10MEG
 R_pll_sig_pll1 N2 0 10MEG
 R_pll_vin_pll1 N4 0 10MEG
-B_pll_pc_pll1 int_pllpc_pll1 0 V = 5 * (0.5 - 0.5 * (tanh(20 * ((V(N1) - V(0)) - 2.5))) * (tanh(20 * ((V(N2) - V(0)) - 2.5))))
-R_pll_pc_pll1 int_pllpc_pll1 N3 1k
-B_pll_f_pll1 int_pllf_pll1 0 V = (5000 - 0.5 * ((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4)))) + sqrt((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4))))^2 + 1e-4)))
+V_pll_hi_pll1 int_pllhi_pll1 0 DC 5
+A_pll_adc_pll1 [N1 N2 int_pllhi_pll1] [dref_pll1 dsig_pll1 dhi_pll1] adc_pll_pll1
+.model adc_pll_pll1 adc_bridge(in_low=1.5 in_high=3.5)
+A_pll_pfd_up_pll1 dhi_pll1 dref_pll1 NULL drst_pll1 dup_pll1 dnup_pll1 dff_pfd_pll1
+A_pll_pfd_dn_pll1 dhi_pll1 dsig_pll1 NULL drst_pll1 ddn_pll1 dndn_pll1 dff_pfd_pll1
+A_pll_pfd_rst_pll1 [dup_pll1 ddn_pll1] drst_pll1 and_pfd_pll1
+.model dff_pfd_pll1 d_dff(clk_delay=2n reset_delay=5n ic=0 rise_delay=2n fall_delay=2n)
+.model and_pfd_pll1 d_and(rise_delay=10n fall_delay=2n)
+A_pll_pfd_dac_pll1 [dup_pll1 ddn_pll1] [int_pllup_pll1 int_plldn_pll1] dac_pfd_pll1
+.model dac_pfd_pll1 dac_bridge(out_low=0 out_high=1 out_undef=0 t_rise=5n t_fall=5n)
+R_pll_up_pll1 int_pllup_pll1 0 100MEG
+R_pll_dn_pll1 int_plldn_pll1 0 100MEG
+V_pll_vdd_pll1 int_pllvdd_pll1 0 DC 5
+B_pll_pc_pll1 0 N3 I = 0.5m * (V(int_pllup_pll1) - V(int_plldn_pll1))
+D_pll_clo_pll1 0 N3 D_PLL_CLAMP_pll1
+D_pll_chi_pll1 N3 int_pllvdd_pll1 D_PLL_CLAMP_pll1
+.model D_PLL_CLAMP_pll1 D(IS=1e-9 N=0.5 RS=10)
+R_pll_pc_pll1 N3 0 100MEG
+B_pll_f_pll1 int_pllf_pll1 0 V = (1600 - 0.5 * ((1600 - (200 + 0.5 * (((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200) + sqrt(((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200)^2 + 1e-4)))) + sqrt((1600 - (200 + 0.5 * (((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200) + sqrt(((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200)^2 + 1e-4))))^2 + 1e-4)))
 R_pll_f_pll1 int_pllf_pll1 0 1G
 B_pll_phi_pll1 0 int_pllp_pll1 I = 0.00000628319 * tanh(time / 1e-9) * V(int_pllf_pll1)
 C_pll_phi_pll1 int_pllp_pll1 0 1u
@@ -4171,24 +4203,40 @@ R_pll_phi_pll1 int_pllp_pll1 0 1G
 B_pll_vco_pll1 int_pllv_pll1 0 V = 5 * (0.5 + 0.5 * tanh(10 * sin(V(int_pllp_pll1))))
 R_pll_vco_pll1 int_pllv_pll1 N2 100
 R_r_lf N3 N4 10000
-C_c_lf N4 0 1e-7
-R_scope_ch1_scope1 N1 0 1G
-R_scope_ch2_scope1 N2 0 1G
+C_c_lf N4 0 4.7e-7
+R_scope_ch1_scope1 N2 0 1G
+R_scope_ch2_scope1 N4 0 1G
 .save all
-.tran 1m 0.02s
+.tran 1m 0.02s 0 31.25u
 .end
 "
 `;
 
 exports[`the netlist each preset writes > pllSynthesizer: transient, as an HIL slice 1`] = `
 "Circuit Simulation
-V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.00025 0.0005)
+V_clk1 N1 0 PULSE(0 5 0 1e-8 1e-8 0.0008333333333333334 0.0016666666666666668)
 R_pll_ref_pll1 N1 0 10MEG
 R_pll_sig_pll1 N2 0 10MEG
 R_pll_vin_pll1 N4 0 10MEG
-B_pll_pc_pll1 int_pllpc_pll1 0 V = 5 * (0.5 - 0.5 * (tanh(20 * ((V(N1) - V(0)) - 2.5))) * (tanh(20 * ((V(N2) - V(0)) - 2.5))))
-R_pll_pc_pll1 int_pllpc_pll1 N3 1k
-B_pll_f_pll1 int_pllf_pll1 0 V = (5000 - 0.5 * ((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4)))) + sqrt((5000 - (500 + 0.5 * (((500 + 900 * (V(N4) - V(0))) - 500) + sqrt(((500 + 900 * (V(N4) - V(0))) - 500)^2 + 1e-4))))^2 + 1e-4)))
+V_pll_hi_pll1 int_pllhi_pll1 0 DC 5
+A_pll_adc_pll1 [N1 N2 int_pllhi_pll1] [dref_pll1 dsig_pll1 dhi_pll1] adc_pll_pll1
+.model adc_pll_pll1 adc_bridge(in_low=1.5 in_high=3.5)
+A_pll_pfd_up_pll1 dhi_pll1 dref_pll1 NULL drst_pll1 dup_pll1 dnup_pll1 dff_pfd_pll1
+A_pll_pfd_dn_pll1 dhi_pll1 dsig_pll1 NULL drst_pll1 ddn_pll1 dndn_pll1 dff_pfd_pll1
+A_pll_pfd_rst_pll1 [dup_pll1 ddn_pll1] drst_pll1 and_pfd_pll1
+.model dff_pfd_pll1 d_dff(clk_delay=2n reset_delay=5n ic=0 rise_delay=2n fall_delay=2n)
+.model and_pfd_pll1 d_and(rise_delay=10n fall_delay=2n)
+A_pll_pfd_dac_pll1 [dup_pll1 ddn_pll1] [int_pllup_pll1 int_plldn_pll1] dac_pfd_pll1
+.model dac_pfd_pll1 dac_bridge(out_low=0 out_high=1 out_undef=0 t_rise=5n t_fall=5n)
+R_pll_up_pll1 int_pllup_pll1 0 100MEG
+R_pll_dn_pll1 int_plldn_pll1 0 100MEG
+V_pll_vdd_pll1 int_pllvdd_pll1 0 DC 5
+B_pll_pc_pll1 0 N3 I = 0.5m * (V(int_pllup_pll1) - V(int_plldn_pll1))
+D_pll_clo_pll1 0 N3 D_PLL_CLAMP_pll1
+D_pll_chi_pll1 N3 int_pllvdd_pll1 D_PLL_CLAMP_pll1
+.model D_PLL_CLAMP_pll1 D(IS=1e-9 N=0.5 RS=10)
+R_pll_pc_pll1 N3 0 100MEG
+B_pll_f_pll1 int_pllf_pll1 0 V = (1600 - 0.5 * ((1600 - (200 + 0.5 * (((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200) + sqrt(((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200)^2 + 1e-4)))) + sqrt((1600 - (200 + 0.5 * (((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200) + sqrt(((200 + 280 * ((V(N4) - V(0)) + 1.25 * (V(int_pllup_pll1) - V(int_plldn_pll1)))) - 200)^2 + 1e-4))))^2 + 1e-4)))
 R_pll_f_pll1 int_pllf_pll1 0 1G
 B_pll_phi_pll1 0 int_pllp_pll1 I = 0.00000628319 * tanh(time / 1e-9) * V(int_pllf_pll1)
 C_pll_phi_pll1 int_pllp_pll1 0 1u
@@ -4196,9 +4244,9 @@ R_pll_phi_pll1 int_pllp_pll1 0 1G
 B_pll_vco_pll1 int_pllv_pll1 0 V = 5 * (0.5 + 0.5 * tanh(10 * sin(V(int_pllp_pll1))))
 R_pll_vco_pll1 int_pllv_pll1 N2 100
 R_r_lf N3 N4 10000
-C_c_lf N4 0 1e-7
-R_scope_ch1_scope1 N1 0 1G
-R_scope_ch2_scope1 N2 0 1G
+C_c_lf N4 0 4.7e-7
+R_scope_ch1_scope1 N2 0 1G
+R_scope_ch2_scope1 N4 0 1G
 .save all
 .ic V(n1)=1.250000
 .tran 0.05m 0.04s 0 0.05m uic
@@ -4559,7 +4607,7 @@ B_vreg_h_reg1 int_vrh_reg1 0 V = 0.5 * (((V(N3) - V(0)) - 2) + sqrt(((V(N3) - V(
 R_vreg_h_reg1 int_vrh_reg1 0 1G
 B_vreg_r_reg1 int_vrr_reg1 0 V = 0.5 * (5 + V(int_vrh_reg1) - sqrt((5 - V(int_vrh_reg1))^2 + 1e-4))
 R_vreg_r_reg1 int_vrr_reg1 0 1G
-B_vreg_v_reg1 int_vri_reg1 0 V = max(0, V(int_vrr_reg1) - 10 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-4))))
+B_vreg_v_reg1 int_vri_reg1 0 V = 0.5 * ((V(int_vrr_reg1) - 100 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-6)))) + sqrt(((V(int_vrr_reg1) - 100 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-6)))))^2 + 1e-6))
 V_vreg_s_reg1 int_vri_reg1 int_vrs_reg1 DC 0
 R_vreg_out_reg1 int_vrs_reg1 N4 0.05
 B_vreg_iin_reg1 N3 0 I = 0.005 * 0.5 * (1 + tanh(2 * ((V(N3) - V(0)) - 1))) + 0.5 * (I(V_vreg_s_reg1) + sqrt(I(V_vreg_s_reg1)^2 + 1e-12))
@@ -4586,7 +4634,7 @@ B_vreg_h_reg1 int_vrh_reg1 0 V = 0.5 * (((V(N3) - V(0)) - 2) + sqrt(((V(N3) - V(
 R_vreg_h_reg1 int_vrh_reg1 0 1G
 B_vreg_r_reg1 int_vrr_reg1 0 V = 0.5 * (5 + V(int_vrh_reg1) - sqrt((5 - V(int_vrh_reg1))^2 + 1e-4))
 R_vreg_r_reg1 int_vrr_reg1 0 1G
-B_vreg_v_reg1 int_vri_reg1 0 V = max(0, V(int_vrr_reg1) - 10 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-4))))
+B_vreg_v_reg1 int_vri_reg1 0 V = 0.5 * ((V(int_vrr_reg1) - 100 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-6)))) + sqrt(((V(int_vrr_reg1) - 100 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-6)))))^2 + 1e-6))
 V_vreg_s_reg1 int_vri_reg1 int_vrs_reg1 DC 0
 R_vreg_out_reg1 int_vrs_reg1 N4 0.05
 B_vreg_iin_reg1 N3 0 I = 0.005 * 0.5 * (1 + tanh(2 * ((V(N3) - V(0)) - 1))) + 0.5 * (I(V_vreg_s_reg1) + sqrt(I(V_vreg_s_reg1)^2 + 1e-12))
@@ -4613,7 +4661,7 @@ B_vreg_h_reg1 int_vrh_reg1 0 V = 0.5 * (((V(N3) - V(0)) - 2) + sqrt(((V(N3) - V(
 R_vreg_h_reg1 int_vrh_reg1 0 1G
 B_vreg_r_reg1 int_vrr_reg1 0 V = 0.5 * (5 + V(int_vrh_reg1) - sqrt((5 - V(int_vrh_reg1))^2 + 1e-4))
 R_vreg_r_reg1 int_vrr_reg1 0 1G
-B_vreg_v_reg1 int_vri_reg1 0 V = max(0, V(int_vrr_reg1) - 10 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-4))))
+B_vreg_v_reg1 int_vri_reg1 0 V = 0.5 * ((V(int_vrr_reg1) - 100 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-6)))) + sqrt(((V(int_vrr_reg1) - 100 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-6)))))^2 + 1e-6))
 V_vreg_s_reg1 int_vri_reg1 int_vrs_reg1 DC 0
 R_vreg_out_reg1 int_vrs_reg1 N4 0.05
 B_vreg_iin_reg1 N3 0 I = 0.005 * 0.5 * (1 + tanh(2 * ((V(N3) - V(0)) - 1))) + 0.5 * (I(V_vreg_s_reg1) + sqrt(I(V_vreg_s_reg1)^2 + 1e-12))
@@ -4640,7 +4688,7 @@ B_vreg_h_reg1 int_vrh_reg1 0 V = 0.5 * (((V(N3) - V(0)) - 2) + sqrt(((V(N3) - V(
 R_vreg_h_reg1 int_vrh_reg1 0 1G
 B_vreg_r_reg1 int_vrr_reg1 0 V = 0.5 * (5 + V(int_vrh_reg1) - sqrt((5 - V(int_vrh_reg1))^2 + 1e-4))
 R_vreg_r_reg1 int_vrr_reg1 0 1G
-B_vreg_v_reg1 int_vri_reg1 0 V = max(0, V(int_vrr_reg1) - 10 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-4))))
+B_vreg_v_reg1 int_vri_reg1 0 V = 0.5 * ((V(int_vrr_reg1) - 100 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-6)))) + sqrt(((V(int_vrr_reg1) - 100 * (0.5 * ((I(V_vreg_s_reg1) - 1) + sqrt((I(V_vreg_s_reg1) - 1)^2 + 1e-6)))))^2 + 1e-6))
 V_vreg_s_reg1 int_vri_reg1 int_vrs_reg1 DC 0
 R_vreg_out_reg1 int_vrs_reg1 N4 0.05
 B_vreg_iin_reg1 N3 0 I = 0.005 * 0.5 * (1 + tanh(2 * ((V(N3) - V(0)) - 1))) + 0.5 * (I(V_vreg_s_reg1) + sqrt(I(V_vreg_s_reg1)^2 + 1e-12))
