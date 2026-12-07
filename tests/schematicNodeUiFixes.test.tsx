@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { NodeProps } from '@xyflow/react';
+import type { Node, NodeProps } from '@xyflow/react';
 
 vi.mock('@xyflow/react', () => ({
   Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' },
@@ -33,7 +33,7 @@ afterEach(() => {
   host.remove();
 });
 
-function makeNodeProps<T>(id: string, type: string, data: T): NodeProps<any> {
+function makeNodeProps<T extends Record<string, unknown>>(id: string, type: string, data: T): NodeProps<Node<T>> {
   return {
     id,
     type,
@@ -47,7 +47,7 @@ function makeNodeProps<T>(id: string, type: string, data: T): NodeProps<any> {
     isConnectable: true,
     positionAbsoluteX: 0,
     positionAbsoluteY: 0,
-  } as NodeProps<any>;
+  } as NodeProps<Node<T>>;
 }
 
 function collectHandles(container: HTMLElement): Map<string, Set<string>> {

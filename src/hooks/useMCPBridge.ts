@@ -907,7 +907,7 @@ export function useMCPBridge(props: BridgeProps) {
         }
 
         case 'GET_SPECTRUM': {
-          let portToNet: Record<string, string> = {};
+          let portToNet: Record<string, string>;
           try {
             portToNet = generateSpiceNetlist(
               nodes,
