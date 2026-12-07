@@ -1,11 +1,12 @@
 import type { Node, Edge } from '@xyflow/react';
+import { stripNodesForSave, stripEdgesForSave } from './runReadings';
 
 /**
  * The circuit as a standalone JSON file — the one Export JSON writes and
  * Import JSON reads back.
  */
 export function downloadCircuitJson(nodes: Node[], edges: Edge[]): void {
-  const dataStr = JSON.stringify({ nodes, edges }, null, 2);
+  const dataStr = JSON.stringify({ nodes: stripNodesForSave(nodes), edges: stripEdgesForSave(edges) }, null, 2);
   const blob = new Blob([dataStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

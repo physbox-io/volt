@@ -16,6 +16,7 @@
 import type { CircuitPreset } from './storage';
 import { toBase64Url, fromBase64Url, gzip, gunzip } from './urlPayload';
 import { createShare, fetchSharedDocument, getStoredUser } from './apiClient';
+import { externalizePwlData, hasBlobRefs, resolvePwlBlobs } from './circuitBlobs';
 
 /** The only share format understood so far. */
 const SHARE_VERSION = '1';
@@ -254,7 +255,8 @@ export async function buildAccountShareLink(
   base: string = window.location.href
 ): Promise<ShareLink> {
   const name = circuit.name?.replace(/^User:\s*/, '') || 'Volt circuit';
-  const { token } = await createShare({ appId: 'volt', name, data: circuit });
+  const payload = await externalizePwlData(circuit).catch(() => circuit);
+  const { token } = await createShare({ appId: 'volt', name, data: payload });
 
   const url = new URL(base);
   url.search = '';
@@ -296,7 +298,11 @@ export async function readAccountShareLink(token: string): Promise<CircuitPreset
     const other = APP_NAMES[share.appId] ?? share.appId;
     throw new Error(`That link is a ${other} document, not a Volt circuit. Open it in ${other}.`);
   }
-  const circuit = share.data as CircuitPreset | null;
+  const resolved = await resolvePwlBlobs(share.data, share.blobUrls);
+  if (hasBlobRefs(resolved)) {
+    throw new Error('Part of that shared circuit could not be downloaded. Try reloading the link.');
+  }
+  const circuit = resolved as CircuitPreset | null;
   if (!circuit || !Array.isArray(circuit.nodes) || !Array.isArray(circuit.edges)) {
     throw new Error('That shared circuit could not be read — it may have been made by a newer version of Volt.');
   }

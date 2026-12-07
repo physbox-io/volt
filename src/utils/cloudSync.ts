@@ -19,6 +19,7 @@ import { settleToolRack } from './pcbTooling';
 import { adoptLlmSettings } from './llmSettings';
 import type { CircuitPreset } from './storage';
 import { PresetSync } from './presetSync';
+import { externalizePwlData } from './circuitBlobs';
 
 export const presetSync = new PresetSync('circuit', 'circuitexpt_cloud_preset_ids');
 
@@ -37,10 +38,15 @@ export interface PresetsPulledDetail {
   refreshed: string[];
 }
 
+/** A preset in the form the account keeps it: big PWL arrays in the blob store, or inline if unreachable. */
+export async function presetForAccount(data: unknown): Promise<unknown> {
+  return externalizePwlData(data).catch(() => data);
+}
+
 /** Records a save as owed to the account and uploads it. If that fails it goes again at the next pull. */
-export function saveCloudPreset(key: string, preset: CircuitPreset): Promise<boolean> {
+export async function saveCloudPreset(key: string, preset: CircuitPreset): Promise<boolean> {
   presetSync.noteSaved(key);
-  return presetSync.upload(key, preset);
+  return presetSync.upload(key, await presetForAccount(preset));
 }
 
 /** Deletes the cloud copy of a preset, now if the account can be reached and at the next pull if not. */

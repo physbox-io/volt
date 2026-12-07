@@ -1,7 +1,8 @@
 import type { PcbLayoutSnapshot, PcbOptions } from './pcbExporter';
 import type { CamSetup } from './pcbTooling';
 import { type Node, type Edge } from '@xyflow/react';
-import { presetSync, saveCloudPreset, removeCloudPreset, PRESETS_UPDATED_EVENT, type PresetsPulledDetail } from './cloudSync';
+import { presetSync, presetForAccount, saveCloudPreset, removeCloudPreset, PRESETS_UPDATED_EVENT, type PresetsPulledDetail } from './cloudSync';
+import { hasBlobRefs, resolvePwlBlobs } from './circuitBlobs';
 import { getStoredAuthToken } from './apiClient';
 import { copyName } from './circuitCatalog';
 import { forgetRecent, renameRecent } from './recentCircuits';
@@ -251,7 +252,10 @@ export function duplicateUserPreset(fromKey: string): PresetFileResult {
 
 presetSync.connect({
   held: loadUserPresets,
-  read: async (key) => loadUserPresets()[key] ?? null,
+  read: async (key) => {
+    const preset = loadUserPresets()[key];
+    return preset ? presetForAccount(preset) : null;
+  },
   write: (key, data) => {
     const presets = loadUserPresets();
     presets[key] = data as CircuitPreset;
@@ -271,6 +275,10 @@ presetSync.connect({
     forgetRecent(key);
   },
   renamed: (data, key) => ({ ...(data as CircuitPreset), name: `User: ${key.replace(/^user_/, '')}` }),
+  fromCloud: async (data, blobUrls) => {
+    const resolved = await resolvePwlBlobs(data, blobUrls);
+    return hasBlobRefs(resolved) ? null : resolved;
+  },
   changed: (refreshed) => {
     window.dispatchEvent(new CustomEvent<PresetsPulledDetail>(PRESETS_UPDATED_EVENT, { detail: { refreshed } }));
   },

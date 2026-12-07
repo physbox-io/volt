@@ -505,6 +505,25 @@ export interface CloudDocumentMeta {
 
 export interface CloudDocument extends CloudDocumentMeta {
   data: unknown;
+  blobUrls?: Record<string, string>;
+}
+
+/** One signed PUT the API hands out for a binary part of a document. */
+export interface BlobUpload {
+  sha256: string;
+  url: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+}
+
+/**
+ * Asks the account which of these blobs it already has and gets a signed PUT
+ * for each of the rest. See `physbox_api/src/routes/blobs.ts`.
+ */
+export async function requestBlobUploads(
+  blobs: { sha256: string; size: number }[]
+): Promise<{ present: string[]; uploads: BlobUpload[] }> {
+  return request('/api/blobs/uploads', { method: 'POST', body: JSON.stringify({ blobs }) });
 }
 
 export interface CloudRevisionMeta {
@@ -642,8 +661,10 @@ export async function revokeShare(token: string): Promise<boolean> {
  * wall is the point at which they close the tab. `request` sends the auth
  * header only when there is one, so this works signed in or out.
  */
-export async function fetchSharedDocument(token: string): Promise<ShareMeta & { data: unknown }> {
-  const res = await request<{ share: ShareMeta & { data: unknown } }>(
+export async function fetchSharedDocument(
+  token: string
+): Promise<ShareMeta & { data: unknown; blobUrls?: Record<string, string> }> {
+  const res = await request<{ share: ShareMeta & { data: unknown; blobUrls?: Record<string, string> } }>(
     `/api/shared/${encodeURIComponent(token)}`
   );
   return res.share;
@@ -665,7 +686,10 @@ export async function fetchCloudDocumentRevisions(
   return request(`/api/documents/${encodeURIComponent(id)}/revisions`);
 }
 
-export async function fetchCloudDocumentRevision(id: string, revision: number): Promise<{ data: unknown }> {
+export async function fetchCloudDocumentRevision(
+  id: string,
+  revision: number
+): Promise<{ data: unknown; blobUrls?: Record<string, string> }> {
   return request(`/api/documents/${encodeURIComponent(id)}/revisions/${revision}`);
 }
 

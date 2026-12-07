@@ -12,6 +12,7 @@ import { captureCircuit, captureCircuitThumb, PAD } from '../utils/canvasCapture
 import { presets as builtinPresets } from '../utils/presets';
 import { upgradeLegacyLabels } from '../utils/legacyLabels';
 import { loadUserPresets, addUserPreset, removeUserPreset, nameToKey, loadMachiningSettings, loadLayoutSnapshot, noRoomMessage, takeLastWriteFailed } from '../utils/storage';
+import { stripNodesForSave, stripEdgesForSave } from '../utils/runReadings';
 import { layoutForCircuitAsync } from '../utils/pcbLayoutStore';
 import type { NoteCard } from './useNoteCards';
 import { DEFAULT_PCB_OPTIONS, type PcbOptions } from '../utils/pcbExporter';
@@ -1414,8 +1415,8 @@ export function useMCPBridge(props: BridgeProps) {
           const key = msg.key || nameToKey(name);
           const presetObj = {
             name,
-            nodes,
-            edges,
+            nodes: stripNodesForSave(nodes),
+            edges: stripEdgesForSave(edges),
             recommendedSimLength: msg.recommendedSimLength,
             noteCard: msg.noteCard,
             // The board is milled with the trace width and clearance it was

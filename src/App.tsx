@@ -139,7 +139,7 @@ import {
 } from './utils/simDiagnostics';
 import { readOperatingPoint, computeRfLoadMetrics } from './utils/analysisResults';
 import { unpackResult } from './utils/simTransfer';
-import { withoutRunReadings } from './utils/runReadings';
+import { withoutRunReadings, stripNodesForSave, stripEdgesForSave } from './utils/runReadings';
 import { AdvisoryPanel } from './components/AdvisoryPanel';
 import type { StepOverride, SweepParams } from './components/BodePanel';
 import { parseVoltDeepLink, stripVoltDeepLinkSearch, START_TOUR_EVENT } from './utils/deepLink';
@@ -559,11 +559,8 @@ export default function App() {
     const name = userPresets[selectedPreset]?.name?.replace(/^User:\s*/, '') || 'Untitled circuit';
     cloudAutosave.schedule(name, {
       name: `User: ${name}`,
-      nodes: nodes.map((n) => ({ ...n, selected: false })),
-      edges: edges.map((e) => ({
-        ...e,
-        data: e.data?.waypoints ? { waypoints: e.data.waypoints } : undefined,
-      })),
+      nodes: stripNodesForSave(nodes),
+      edges: stripEdgesForSave(edges),
       pcbOptions: loadMachiningSettings(),
       // The routed board travels too. Laying one out is a search against the
       // clock, so it comes out worse on slower hardware — carrying it is what

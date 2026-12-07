@@ -23,6 +23,7 @@ import { webSerialManager } from '../utils/webSerialManager';
 import { cloudAutosave } from '../utils/cloudDocuments';
 import { recordRecent } from '../utils/recentCircuits';
 import { captureCircuitThumb } from '../utils/canvasCapture';
+import { stripNodesForSave, stripEdgesForSave } from '../utils/runReadings';
 
 interface UsePresetsArgs {
   nodes: Node[];
@@ -144,11 +145,8 @@ export function usePresets({ nodes, edges, setNodes, setEdges, setInitialConditi
    */
   const currentCircuit = useCallback((name: string): CircuitPreset => ({
     name,
-    nodes: nodes.map(n => ({ ...n, selected: false })),
-    edges: edges.map(e => ({
-      ...e,
-      data: e.data?.waypoints ? { waypoints: e.data.waypoints } : undefined
-    })),
+    nodes: stripNodesForSave(nodes),
+    edges: stripEdgesForSave(edges),
     // The board is milled with the trace width and clearance it was routed
     // for, so the CAM settings travel with the circuit rather than being
     // re-derived every time it is opened.

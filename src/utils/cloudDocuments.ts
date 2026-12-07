@@ -16,6 +16,7 @@ import {
   fetchCloudDocument,
   deleteCloudDocument,
 } from './apiClient';
+import { externalizableChars, externalizePwlData, forgetUploadedBlobs, resolvePwlBlobs } from './circuitBlobs';
 
 export type { AutosaveState, AutosaveStatus, CloudDraft } from '@physbox-io/ui/cloud';
 
@@ -23,4 +24,14 @@ export const cloudAutosave = createCloudAutosave({
   appId: 'circuit',
   storagePrefix: 'circuit',
   api: { isProAccount, isProRequired, getStoredAuthToken, putCloudDocument, fetchCloudDocument, deleteCloudDocument },
+  // Big PWL arrays (recorded/uploaded audio) go to the blob store and are named
+  // by hash (circuitBlobs.ts), so the size gate measures the document without them.
+  externalizableChars,
+  toCloud: externalizePwlData,
+  fromCloud: (doc) => resolvePwlBlobs(doc.data, doc.blobUrls),
+  recoverable: (err) => {
+    if (err.code !== 'blobs_missing') return false;
+    forgetUploadedBlobs();
+    return true;
+  },
 });
