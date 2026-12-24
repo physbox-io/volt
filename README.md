@@ -61,6 +61,18 @@ npm test
 npm run test:hang
 ```
 
+## 🤖 AI Agents (MCP)
+
+An agent can drive Volt, hosted or local, through the [PhysBox MCP server](https://pypi.org/project/physbox-mcp/): the open tab connects to it on `ws://localhost:3142`. To set it up, paste this to your coding agent:
+
+> Read https://physbox.io/install-mcp.md and follow it to set up the PhysBox MCP server for me.
+
+Or, with [uv](https://docs.astral.sh/uv/) installed (`winget install --id=astral-sh.uv -e` on Windows):
+
+```bash
+claude mcp add --scope user physbox-mcp -- uvx physbox-mcp@latest --stdio
+```
+
 ## 📘 Documentation
 
 - **[GUIDE.md](ngspice-wasm/EEcircuit-engine/GUIDE.md)**: How a run is driven (ngspice's shared-library API, no asyncify), what each solver point costs and why, and building the WASM engine with XSPICE linked statically.

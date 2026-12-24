@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { START_TOUR_EVENT } from '../utils/deepLink';
+import { AgentSetupPrompt } from './AgentSetupPrompt';
 
 interface DocsModalProps {
   onClose: () => void;
@@ -97,7 +98,7 @@ function ShortcutTable({ rows }: { rows: [string, string][] }) {
 }
 
 export function DocsModal({ onClose }: DocsModalProps) {
-  const [activeTab, setActiveTab] = useState<'about' | 'usage' | 'shortcuts' | 'simulation' | 'audio' | 'milling' | 'license'>('about');
+  const [activeTab, setActiveTab] = useState<'about' | 'usage' | 'shortcuts' | 'simulation' | 'audio' | 'milling' | 'agents' | 'license'>('about');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -196,6 +197,16 @@ export function DocsModal({ onClose }: DocsModalProps) {
               }`}
             >
               PCB Milling
+            </button>
+            <button
+              onClick={() => setActiveTab('agents')}
+              className={`text-left px-4 py-2 rounded-md font-medium transition-colors cursor-pointer ${
+                activeTab === 'agents'
+                  ? 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-400 font-semibold'
+                  : 'text-slate-650 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+              }`}
+            >
+              AI Agents (MCP)
             </button>
             <button
               onClick={() => setActiveTab('license')}
@@ -620,6 +631,25 @@ export function DocsModal({ onClose }: DocsModalProps) {
                   issued in relative (G91) mode pass through at their commanded depth. The generated toolpaths
                   contain none of these, but if you hand-edit the G-code the WebSerial panel will tell you what
                   it could not compensate.
+                </p>
+              </div>
+            )}
+            {activeTab === 'agents' && (
+              <div className="text-slate-800 dark:text-slate-200 leading-relaxed">
+                <h3 className="text-2xl font-bold mb-4">AI Agents (MCP)</h3>
+                <p className="mb-4">
+                  Your own coding agent can drive Volt: build a circuit, run simulations, read
+                  waveforms, and lay out a board. Paste this to Claude Code, Codex, Cursor,
+                  Antigravity or any other agent that can run commands on this computer:
+                </p>
+                <AgentSetupPrompt />
+                <p className="my-4">
+                  Then start a new agent session with Volt open in this browser, and ask
+                  &ldquo;Which PhysBox apps are connected?&rdquo; This page connects by itself.
+                </p>
+                <p>
+                  The agent runs a small server on this computer, and this page talks to it on{' '}
+                  <code>localhost:3142</code>. It needs no account.
                 </p>
               </div>
             )}
