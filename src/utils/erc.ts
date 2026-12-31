@@ -250,6 +250,8 @@ export function runErc({ nodes, pins, portToNet, nameOf }: ErcInput): Advisory[]
       !(p.nodeType === 'scope' && p.handleId === 'ch2' && connectedScopeCh1Ids.has(p.nodeId)) &&
       // `timer555` pin 5 (`CTRL`) has an internal 5k/10k divider and is commonly left open.
       !(p.nodeType === 'timer555' && p.handleId === '5') &&
+      // `lm386` gain pins (1, 8) and BYPASS (7) sit on its internal resistors and are open in the minimum-parts circuit.
+      !(p.nodeType === 'lm386' && ['1', '7', '8'].includes(p.handleId)) &&
       // Optional unused outputs on counters and flip-flops are commonly left open.
       !(p.nodeType === 'counter' && p.handleId === 'rco') &&
       !((p.nodeType === 'jk_ff' || p.nodeType === 'dff') && p.handleId === 'qbar'),

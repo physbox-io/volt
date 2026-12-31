@@ -323,6 +323,16 @@ export function Sidebar({
             <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">555 Timer</span>
           </div>
 
+          {/* LM386 audio amplifier */}
+          <div
+            {...partProps('lm386')}
+          >
+            <div className={iconClass}>
+              <div className="border border-cyan-300 dark:border-cyan-700 rounded px-1.5 py-0.5 text-[9px] font-bold">LM386</div>
+            </div>
+            <span className="text-[9px] font-semibold text-slate-600 dark:text-slate-300 leading-tight">Audio Amp</span>
+          </div>
+
           {/* Microcontroller */}
           <div 
             {...partProps('mcu')}

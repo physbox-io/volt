@@ -66,6 +66,16 @@ export const PIN_BOX_PARTS: Record<string, PinBoxPart> = {
     height: 48,
     pins: [right('out', 0, 'OUT'), right('gnd', 1, 'GND')],
   },
+  // Drawn as the DIP-8 is numbered; the pins are the pad numbers.
+  lm386: {
+    title: 'LM386',
+    width: 96,
+    height: 96,
+    pins: [
+      left('1', 0, '1 GAIN'), left('2', 1, '2 −IN'), left('3', 2, '3 +IN'), left('4', 3, '4 GND'),
+      right('8', 0, 'GAIN 8'), right('7', 1, 'BYP 7'), right('6', 2, 'VS 6'), right('5', 3, 'OUT 5'),
+    ],
+  },
   stepdriver: {
     title: 'Step driver',
     width: 112,

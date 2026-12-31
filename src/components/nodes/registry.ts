@@ -173,6 +173,7 @@ export const nodeRegistry: Record<string, NodeMeta> = {
   dcmotor: { Properties: ElectromechProperties },
   stepper: { Properties: ElectromechProperties },
   stepdriver: { Properties: ElectromechProperties },
+  lm386: { Properties: ElectromechProperties },
   hbridge: { Properties: ElectromechProperties },
   fuse: { Properties: ElectromechProperties },
   meshsignal: { Properties: ElectromechProperties },

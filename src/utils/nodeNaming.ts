@@ -67,6 +67,7 @@ export const DESIGNATOR_PREFIXES: Record<string, string> = {
   // Every integrated circuit, the logic gates included: a gate on a schematic
   // is one gate of a package, and it is a U when it is fitted.
   timer555: 'U',
+  lm386: 'U',
   opamp: 'U',
   dff: 'U',
   mcu: 'U',

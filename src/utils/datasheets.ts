@@ -161,6 +161,19 @@ export const datasheets: Record<string, DatasheetEntry> = {
       'Monostable: t = 1.1 × R × C',
     ],
   },
+  lm386: {
+    title: 'LM386 Audio Power Amplifier',
+    description: 'Drives a small speaker from a single supply. Both inputs are referenced to ground and the output sits at half the supply, so the speaker needs a series capacitor (220µF is usual).',
+    formula: 'Gain = 2 × 15k / (150 + 1.35k) = 20\n10µF from pin 1 to pin 8: gain = 200',
+    specs: [
+      'Pins: 1-GAIN, 2-IN−, 3-IN+, 4-GND, 5-OUT, 6-VS, 7-BYPASS, 8-GAIN',
+      'Supply: 4V–12V (LM386N-4: 5V–18V), 4mA quiescent',
+      'About 325mW into 8Ω at 6V, 700mW at 9V (10% THD)',
+      'Input resistance 50kΩ, bandwidth 300kHz at gain 20',
+      '10µF from pin 7 to ground keeps supply ripple off the output',
+      'Fit 10Ω + 47nF from pin 5 to ground on a real board',
+    ],
+  },
   signalgen: {
     title: 'Signal Generator',
     description: 'Generates configurable waveforms (sine, square) at a specified frequency and amplitude.',

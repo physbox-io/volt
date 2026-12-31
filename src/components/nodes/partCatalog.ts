@@ -43,6 +43,7 @@ export const PART_CATALOG: CatalogPart[] = [
   { type: 'diode', name: 'Diode', keywords: '1n4148 1n4007 1n5819 rectifier schottky', section: 'Tools' },
   { type: 'zener', name: 'Zener Diode', keywords: 'breakdown clamp regulator 5.1v', section: 'Tools' },
   { type: 'led', name: 'LED', keywords: 'light lamp indicator', section: 'Tools' },
+  { type: 'lm386', name: 'LM386 Audio Amp', keywords: 'power amplifier speaker driver audio', section: 'Tools' },
   { type: 'timer555', name: '555 Timer', keywords: 'ne555 oscillator astable', section: 'Tools' },
   { type: 'mcu', name: 'Microcontroller', keywords: 'mcu arduino javascript code', section: 'Tools' },
   { type: 'heltec_v4', name: 'Heltec V4', keywords: 'esp32 board hil hardware', section: 'Tools' },

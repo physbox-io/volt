@@ -104,6 +104,10 @@ explain a circuit ("probe pin 3 of U1").
                  Handles: "1" (GND), "2" (TRIG), "3" (OUT), "4" (RESET), "5" (CTRL), "6" (THRESH), "7" (DISCH), "8" (VCC)
                  data: { label: "555 Timer" }
 
+'lm386'          LM386 audio power amplifier. Gain 20; 10uF from "1" to "8" makes it 200. OUT idles at VS/2: couple the speaker through a capacitor.
+                 Handles: "1" (GAIN), "2" (IN-), "3" (IN+), "4" (GND) (left), "8" (GAIN), "7" (BYPASS), "6" (VS), "5" (OUT) (right)
+                 data: { label: "LM386" }
+
 'opamp'          Operational Amplifier.
                  Handles: "in_pos" (non-inverting input), "in_neg" (inverting input), "out" (output), "v_pos" (positive supply), "v_neg" (negative supply)
                  data: { label: "Op-Amp" }

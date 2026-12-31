@@ -11,6 +11,7 @@ import { zener } from './parts/zener';
 import { switchPart } from './parts/switch';
 import { opamp } from './parts/opamp';
 import { timer555 } from './parts/timer555';
+import { lm386 } from './parts/lm386';
 import { multimeter } from './parts/multimeter';
 import { signalgen } from './parts/signalgen';
 import { scope } from './parts/scope';
@@ -83,6 +84,7 @@ export const partEmitters: Record<string, PartEmitter> = {
   switch: switchPart,
   opamp,
   timer555,
+  lm386,
   multimeter,
   signalgen,
   scope,

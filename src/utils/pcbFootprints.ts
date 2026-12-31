@@ -484,6 +484,7 @@ const DEFAULT_PACKAGE_BY_TYPE: Record<string, string> = {
   transformer: 'TRANSFORMER-4P',
   opamp: 'DIP-8',
   timer555: 'DIP-8',
+  lm386: 'DIP-8',
   dff: 'DIP-14',
   and: 'DIP-14',
   or: 'DIP-14',
@@ -707,6 +708,7 @@ const PACKAGES_BY_TYPE: Record<string, string[]> = {
   // Op-amps come single (8-pin) and quad (14-pin); the 555 is 8-pin only.
   opamp: ['DIP-8', 'SOIC-8', 'TSSOP-8', 'MSOP-8', 'DFN-8', 'DIP-14', 'SOIC-14', 'TSSOP-14'],
   timer555: ['DIP-8', 'SOIC-8', 'TSSOP-8', 'MSOP-8', 'DFN-8'],
+  lm386: ['DIP-8', 'SOIC-8', 'MSOP-8'],
 
   and: LOGIC_BODIES,
   or: LOGIC_BODIES,

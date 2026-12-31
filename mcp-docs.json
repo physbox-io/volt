@@ -85,7 +85,7 @@
   "schema": {
     "nodeFields": {
       "id": "string — unique component identifier",
-      "type": "string — component type (resistor, capacitor, inductor, diode, zener, led, switch, multimeter, scope, speaker, microphone, npn, pnp, nmos, pmos, voltage, currentsource, acvoltage, signalgen, ground, mcu, heltec_v4, sevenseg, potentiometer, opamp, timer555, transformer, dff, ldr, junction, and, or, not, nand, nor, xor, jumper, pinheader, via, mountinghole, cutout, netlabel, powerrail, dcmotor, stepper, stepdriver, hbridge, fuse, meshsignal, rf_source, antenna_tx, varcap, varactor, crystal, tline, njf, pjf, rf_mixer, pll, vco, comparator, vreg, analog_switch, relay, optocoupler, bridge_rect, scr, triac, tvs, counter, shift_reg, bcd_decoder, schmitt_inv, jk_ff, clock, piezo, servo, thermistor, photodiode, rgb_led)",
+      "type": "string — component type (resistor, capacitor, inductor, diode, zener, led, switch, multimeter, scope, speaker, microphone, npn, pnp, nmos, pmos, voltage, currentsource, acvoltage, signalgen, ground, mcu, heltec_v4, sevenseg, potentiometer, opamp, timer555, lm386, transformer, dff, ldr, junction, and, or, not, nand, nor, xor, jumper, pinheader, via, mountinghole, cutout, netlabel, powerrail, dcmotor, stepper, stepdriver, hbridge, fuse, meshsignal, rf_source, antenna_tx, varcap, varactor, crystal, tline, njf, pjf, rf_mixer, pll, vco, comparator, vreg, analog_switch, relay, optocoupler, bridge_rect, scr, triac, tvs, counter, shift_reg, bcd_decoder, schmitt_inv, jk_ff, clock, piezo, servo, thermistor, photodiode, rgb_led)",
       "position": {
         "x": "number — X position on canvas",
         "y": "number — Y position on canvas"
@@ -225,6 +225,16 @@
         "out"
       ],
       "timer555": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8"
+      ],
+      "lm386": [
         "1",
         "2",
         "3",
@@ -628,6 +638,10 @@
           "normalize": "boolean — normalize audio amplitude when exporting/playing",
           "voltageScale": "number — full-scale voltage reference when normalize is false (default 5.0)"
         }
+      },
+      "lm386": {
+        "description": "LM386 audio power amplifier. Terminals are the DIP-8 pin numbers: 1 GAIN, 2 IN-, 3 IN+, 4 GND, 5 OUT, 6 VS, 7 BYPASS, 8 GAIN. No parameters: gain is 20 with pins 1 and 8 open, 200 with a 10uF capacitor between them, as on the chip.",
+        "behaviour": "Modelled on the chip's internal resistor network, so parts on pins 1, 5, 7 and 8 act as they do on the bench. 300kHz bandwidth at gain 20, 50k input resistance, 4mA quiescent plus the load current drawn from VS. OUT idles at VS/2 and clips about 0.9V plus 1.5 ohm x I inside each rail, so couple the speaker through a capacitor (220uF). Pins 1, 7 and 8 may be left open. Input bias current, noise and thermal limits are not modelled."
       },
       "opamp": {
         "description": "5-terminal op-amp macro model (IN+ IN- VCC VEE OUT), emitted as a .SUBCKT built from the node's own parameters. Not a fixed ideal part: gain, bandwidth, input and output impedance and rail headroom all come off data, so an LM741 and an MCP6002 behave differently in the same circuit.",

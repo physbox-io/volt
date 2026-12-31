@@ -20,7 +20,7 @@ const INSTRUMENT_TYPES = new Set(['scope', 'multimeter']);
 
 /** Parts that drive a node rather than sit on it. */
 const ACTIVE_TYPES = new Set([
-  'opamp', 'timer555', 'dff', 'mcu', 'heltec_v4',
+  'opamp', 'timer555', 'lm386', 'dff', 'mcu', 'heltec_v4',
   'and', 'or', 'nand', 'nor', 'xor', 'not',
   'npn', 'pnp', 'nmos', 'pmos', 'njf', 'pjf', 'rf_mixer',
 ]);
@@ -29,6 +29,7 @@ const ACTIVE_TYPES = new Set([
 const DRIVING_HANDLES = new Set(['out', 'q', 'qbar', 'c', '3', 'if_out']);
 
 function isDrivingHandle(nodeType: string, handleId: string): boolean {
+  if (nodeType === 'lm386') return handleId === '5';
   if (DRIVING_HANDLES.has(handleId)) return true;
   return handleId === 'd' && (nodeType === 'nmos' || nodeType === 'pmos' || nodeType === 'njf' || nodeType === 'pjf');
 }

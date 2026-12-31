@@ -114,6 +114,7 @@ const nodeTypes = {
   led: LEDNode,
   capacitor: CapacitorNode,
   timer555: Timer555Node,
+  lm386: PinBoxNode,
   opamp: OpAmpNode,
   multimeter: MultimeterNode,
   signalgen: SignalGeneratorNode,
