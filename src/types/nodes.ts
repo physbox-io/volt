@@ -44,6 +44,12 @@ export type BaseNodeData = {
   label?: string;
   /** Exclude this part from PCB layout & CNC milling ("Sim only" test fixture). */
   excludeFromPcb?: boolean;
+  /**
+   * Where the part starts on the board, when that is not where the schematic
+   * draws it. Any unit: like schematic positions, only the proportions between
+   * parts matter, y down, seen from the parts' face.
+   */
+  pcbPosition?: { x: number; y: number; rotationDeg?: 0 | 90 | 180 | 270 };
   /** Reference designator override; absent means `getNodeDefaultName()`. */
   name?: string;
   orientation?: Orientation;

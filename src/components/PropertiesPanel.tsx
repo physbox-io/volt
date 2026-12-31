@@ -103,7 +103,7 @@ function FootprintNumber({
 const NON_SIM_DATA_KEYS = new Set([
   'vDiv', 'tDiv', 'showFFT', 'showPeriod', 'width', 'height',
   'muted', 'voltageScale', 'acCouple', 'normalize', 'outputTarget',
-  'name', 'ercIgnore', 'excludeFromPcb', 'icFamily', 'vccNet', 'gndNet',
+  'name', 'ercIgnore', 'excludeFromPcb', 'pcbPosition', 'icFamily', 'vccNet', 'gndNet',
   'powerRatingW', 'voltageRatingV', 'reverseRatingV', 'packageId',
 ]);
 

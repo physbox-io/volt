@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest';
 import {
   generatePcbLayout,
   misplacedVias,
+  padPolygon,
   restorePcbLayout,
   DEFAULT_PCB_OPTIONS,
   type PcbLayoutResult,
@@ -35,6 +36,18 @@ describe.each(BOARDS)('%s, two layers', key => {
   it('puts every via where its own net changes face', () => {
     const r = layout(key);
     expect(misplacedVias({ traces: r.traces, vias: r.vias })).toEqual([]);
+  });
+
+  it('never drills a via through a surface pad', () => {
+    const r = layout(key);
+    const turn = new Map(r.components.map(c => [c.id, c.rotationDeg]));
+    for (const v of r.vias ?? []) {
+      for (const pad of r.pads.filter(p => !p.spec.drillDiameter)) {
+        const hole = [circlePoly(v.x, v.y, v.drillMm / 2)];
+        expect(polysOverlap(hole, [padPolygon(pad, turn.get(pad.componentId)!, 0)], 1e-5),
+          `${v.netId} via in ${pad.componentId}.${pad.pinNumber}`).toBe(false);
+      }
+    }
   });
 
   it('never lands a via pad on another net', () => {

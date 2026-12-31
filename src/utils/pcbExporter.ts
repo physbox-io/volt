@@ -935,6 +935,21 @@ export function padPolygon(pad: PlacedPad, rotationDeg: Rotation, marginMm = 0):
   }
 }
 
+/** The same outline {@link padPolygon} cuts, as the router measures it: a radius round a core. */
+export function padReach(
+  spec: PadSpec,
+  rotationDeg: Rotation,
+  marginMm = 0
+): { padRadiusMm: number; coreXMm: number; coreYMm: number } {
+  const { w: rawW, h: rawH } = padOffset(spec, rotationDeg);
+  const floor = Math.max(0.05, spec.drillDiameter || 0);
+  const w = Math.max(rawW + marginMm * 2, floor);
+  const h = Math.max(rawH + marginMm * 2, floor);
+  if (spec.shape === 'circle') return { padRadiusMm: Math.max(w, h) / 2, coreXMm: 0, coreYMm: 0 };
+  const r = spec.shape === 'oval' ? Math.min(w, h) / 2 : 0;
+  return { padRadiusMm: r, coreXMm: w / 2 - r, coreYMm: h / 2 - r };
+}
+
 // ---------------------------------------------------------------------------
 // Placement
 // ---------------------------------------------------------------------------
@@ -1612,6 +1627,18 @@ export interface LayoutProgress extends RouteProgress {
  * per-unit IC pins, and automatically wires VCC/GND (plus active control
  * tie-off pins such as /CLR, /PRE on 74HC74) when supply nets exist.
  */
+/** A part's own board position (`data.pcbPosition`), when it has a usable one. */
+function ownBoardPosition(node: Node): { x: number; y: number; rotationDeg?: Rotation } | null {
+  const own = (node.data as { pcbPosition?: { x?: unknown; y?: unknown; rotationDeg?: unknown } } | undefined)?.pcbPosition;
+  if (!own || !Number.isFinite(own.x) || !Number.isFinite(own.y)) return null;
+  const turn = own.rotationDeg;
+  return {
+    x: own.x as number,
+    y: own.y as number,
+    ...(turn === 0 || turn === 90 || turn === 180 || turn === 270 ? { rotationDeg: turn } : {}),
+  };
+}
+
 function prepareBoardInputsAndNets(
   physicalNodes: Node[],
   allNodes: Node[],
@@ -1619,6 +1646,14 @@ function prepareBoardInputsAndNets(
 ): { inputs: PlacementInput[]; nets: PcbNet[] } {
   const designators = assignDesignators(allNodes);
   const { packedIcs, nodeToUnit } = packLogicGates(physicalNodes, undefined, allNodes);
+
+  // Board positions and schematic ones are in different frames, so once any
+  // part has its own, one without starts amid those that do and is pushed clear.
+  const own = physicalNodes.map(ownBoardPosition).filter(p => p !== null);
+  const middle = own.length > 0
+    ? { x: own.reduce((s, p) => s + p.x, 0) / own.length, y: own.reduce((s, p) => s + p.y, 0) / own.length }
+    : null;
+  const startOf = (node: Node) => ownBoardPosition(node) ?? middle ?? { x: node.position?.x ?? 0, y: node.position?.y ?? 0 };
 
   const inputs: PlacementInput[] = [];
   const emittedIcIds = new Set<string>();
@@ -1652,9 +1687,9 @@ function prepareBoardInputsAndNets(
       footprintByCompId.set(ic.id, footprint);
 
       const avgX =
-        ic.units.reduce((sum, u) => sum + (u.node.position?.x ?? 0), 0) / ic.units.length;
+        ic.units.reduce((sum, u) => sum + startOf(u.node).x, 0) / ic.units.length;
       const avgY =
-        ic.units.reduce((sum, u) => sum + (u.node.position?.y ?? 0), 0) / ic.units.length;
+        ic.units.reduce((sum, u) => sum + startOf(u.node).y, 0) / ic.units.length;
 
       inputs.push({
         id: ic.id,
@@ -1684,16 +1719,17 @@ function prepareBoardInputsAndNets(
       name?: string;
     };
     const orientation = data.orientation;
+    const start = startOf(node);
     const rotationDeg: Rotation =
-      orientation === 'vertical' || orientation === 'up' ? 90 : 0;
+      ownBoardPosition(node)?.rotationDeg ?? (orientation === 'vertical' || orientation === 'up' ? 90 : 0);
     const footprint = resolveFootprint(data.packageId, node.type, data.pins || 2, node.data);
     footprintByCompId.set(node.id || `comp_${idx}`, footprint);
     inputs.push({
       id: node.id || `comp_${idx}`,
       name: designators[node.id] || data.name || data.label || node.id || `C${idx + 1}`,
       type: node.type || 'unknown',
-      schematicX: node.position?.x ?? 0,
-      schematicY: node.position?.y ?? 0,
+      schematicX: start.x,
+      schematicY: start.y,
       rotationDeg,
       footprint,
       ...turnedSize(footprint, rotationDeg),
@@ -3542,7 +3578,6 @@ function routingProblem(
       if (!pad) continue;
       addedRoutePads.add(pad);
       const comp = compById.get(pad.componentId)!;
-      const { w, h } = padOffset(pad.spec, comp.rotationDeg);
       const isTht = pad.spec.drillDiameter && pad.spec.drillDiameter > 0;
       routePins.push({
         netId: net.id,
@@ -3550,8 +3585,7 @@ function routingProblem(
         componentId: pad.componentId,
         x: pad.x,
         y: pad.y,
-        padRadiusMm:
-          Math.max(w, h) / 2 + effectivePadMarginMm(comp.footprint, padMargin),
+        ...padReach(pad.spec, comp.rotationDeg, effectivePadMarginMm(comp.footprint, padMargin)),
         layer: isTht ? 'both' : 'top',
       });
     }
@@ -3559,7 +3593,6 @@ function routingProblem(
   for (const pad of pads) {
     if (!pad.netId || addedRoutePads.has(pad)) continue;
     const comp = compById.get(pad.componentId)!;
-    const { w, h } = padOffset(pad.spec, comp.rotationDeg);
     const isTht = pad.spec.drillDiameter && pad.spec.drillDiameter > 0;
     routePins.push({
       netId: pad.netId,
@@ -3567,8 +3600,7 @@ function routingProblem(
       componentId: pad.componentId,
       x: pad.x,
       y: pad.y,
-      padRadiusMm:
-        Math.max(w, h) / 2 + effectivePadMarginMm(comp.footprint, padMargin),
+      ...padReach(pad.spec, comp.rotationDeg, effectivePadMarginMm(comp.footprint, padMargin)),
       layer: isTht ? 'both' : 'top',
     });
   }
@@ -3579,14 +3611,15 @@ function routingProblem(
     .filter(p => !p.netId)
     .map(p => {
       const comp = compById.get(p.componentId)!;
-      const { w, h } = padOffset(p.spec, comp.rotationDeg);
+      const { padRadiusMm, ...core } = padReach(p.spec, comp.rotationDeg, effectivePadMarginMm(comp.footprint, padMargin));
       const isTht = p.spec.drillDiameter && p.spec.drillDiameter > 0;
       // Same margin the copper is grown by, or the router would happily run a
       // trace through the annulus this pad just gained.
       return {
         x: p.x,
         y: p.y,
-        radiusMm: Math.max(w, h) / 2 + effectivePadMarginMm(comp.footprint, padMargin),
+        radiusMm: padRadiusMm,
+        ...core,
         layer: isTht ? 'both' : 'top',
       };
     });
@@ -3921,14 +3954,13 @@ function placeAndRoute(
           };
         });
         const jpins: RoutePin[] = jpads.map(pad => {
-          const o = padOffset(pad.spec, rot);
           return {
             netId: plan.netId,
             key: `${comp.id}-${pad.pinNumber}`,
             componentId: comp.id,
             x: pad.x,
             y: pad.y,
-            padRadiusMm: Math.max(o.w, o.h) / 2 + effectivePadMarginMm(footprint, padMargin),
+            ...padReach(pad.spec, rot, effectivePadMarginMm(footprint, padMargin)),
           };
         });
 
@@ -3961,15 +3993,13 @@ function placeAndRoute(
       pads.push(...bestTry.jpads);
       livePins.push(
         ...bestTry.jpads.map(pad => {
-          const o = padOffset(pad.spec, bestTry!.comp.rotationDeg);
           return {
             netId: pad.netId!,
             key: `${bestTry!.comp.id}-${pad.pinNumber}`,
             componentId: bestTry!.comp.id,
             x: pad.x,
             y: pad.y,
-            padRadiusMm:
-              Math.max(o.w, o.h) / 2 + effectivePadMarginMm(bestTry!.comp.footprint, padMargin),
+            ...padReach(pad.spec, bestTry!.comp.rotationDeg, effectivePadMarginMm(bestTry!.comp.footprint, padMargin)),
           };
         })
       );

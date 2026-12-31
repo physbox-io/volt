@@ -41,6 +41,7 @@ import {
   layoutBoardKey,
   layoutIsMirrored,
   padOffset,
+  padReach,
   padPolygon,
   rebuildLayoutFromCore,
   turnedSize,
@@ -129,16 +130,36 @@ function pointToSegmentMm(
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
-/** Whether a trace runs closer than `clearMm` to a circle of radius `rMm`. */
-function traceHitsDisc(trace: TraceSegment, x: number, y: number, rMm: number): boolean {
-  const reach = rMm + trace.width / 2;
-  if (trace.points.length === 1) {
-    return Math.hypot(trace.points[0].x - x, trace.points[0].y - y) < reach;
-  }
+/** A pad's outline: its copper's radius round a core (see `padReach`). */
+const reachOf = (pad: PlacedPad, comp: PlacedComponent, padMarginMm: number) =>
+  padReach(pad.spec, comp.rotationDeg, effectivePadMarginMm(comp.footprint, padMarginMm));
+
+/** How far a point is from a pad's copper; negative inside it. */
+function pointToPadMm(px: number, py: number, pad: PlacedPad, shape: ReturnType<typeof reachOf>): number {
+  return Math.hypot(
+    Math.max(0, Math.abs(px - pad.x) - shape.coreXMm),
+    Math.max(0, Math.abs(py - pad.y) - shape.coreYMm)
+  ) - shape.padRadiusMm;
+}
+
+/** Whether a trace's copper runs closer than `clearMm` to a pad's. */
+function traceHitsPad(
+  trace: TraceSegment, pad: PlacedPad, shape: ReturnType<typeof reachOf>, clearMm: number
+): boolean {
+  const reach = clearMm + trace.width / 2;
+  if (trace.points.some(p => pointToPadMm(p.x, p.y, pad, shape) < reach)) return true;
+  const { coreXMm: cx, coreYMm: cy } = shape;
+  const corners = [[-cx, -cy], [cx, -cy], [cx, cy], [-cx, cy]].map(([dx, dy]) => ({ x: pad.x + dx, y: pad.y + dy }));
+  const side = (a: Pt, b: Pt, c: Pt) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
   for (let i = 0; i + 1 < trace.points.length; i++) {
     const p = trace.points[i];
     const q = trace.points[i + 1];
-    if (pointToSegmentMm(x, y, p.x, p.y, q.x, q.y) < reach) return true;
+    if (corners.some(c => pointToSegmentMm(c.x, c.y, p.x, p.y, q.x, q.y) < shape.padRadiusMm + reach)) return true;
+    // Clean through the middle of a big pad: any line across a rectangle
+    // crosses one of its diagonals.
+    for (const [a, b] of [[corners[0], corners[2]], [corners[1], corners[3]]]) {
+      if (side(p, q, a) * side(p, q, b) < 0 && side(a, b, p) * side(a, b, q) < 0) return true;
+    }
   }
   return false;
 }
@@ -416,7 +437,7 @@ export function moveComponentInCore(
   for (const trace of next.traces) {
     if (affected.has(trace.netId)) continue;
     const hitsPad = ownPads.some(pad =>
-      traceHitsDisc(trace, pad.x, pad.y, padRadiusMm(pad, comp, padMargin) + clearance)
+      traceHitsPad(trace, pad, reachOf(pad, comp, padMargin), clearance)
     );
     const hitsCutout =
       !hitsPad &&
@@ -429,7 +450,7 @@ export function moveComponentInCore(
     if (affected.has(via.netId)) continue;
     const reach = via.padMm / 2 + clearance;
     const hitsPad = ownPads.some(pad =>
-      Math.hypot(via.x - pad.x, via.y - pad.y) < padRadiusMm(pad, comp, padMargin) + reach
+      pointToPadMm(via.x, via.y, pad, reachOf(pad, comp, padMargin)) < reach
     );
     const hitsCutout =
       !hitsPad &&
@@ -462,10 +483,12 @@ export function moveComponentInCore(
   for (const pad of next.pads) {
     const owner = compById.get(pad.componentId);
     if (!owner) continue;
+    const { padRadiusMm: radiusMm, ...core } = reachOf(pad, owner, padMargin);
     const keepout: RouteObstacle = {
       x: pad.x - o,
       y: pad.y - o,
-      radiusMm: padRadiusMm(pad, owner, padMargin),
+      radiusMm,
+      ...core,
       layer: isTht(pad) ? undefined : 'top',
     };
     if (!pad.netId) {
@@ -478,7 +501,8 @@ export function moveComponentInCore(
       componentId: pad.componentId,
       x: pad.x,
       y: pad.y,
-      padRadiusMm: keepout.radiusMm!,
+      padRadiusMm: radiusMm,
+      ...core,
       layer: isTht(pad) ? 'both' : 'top',
     };
     allPins.push(pin);

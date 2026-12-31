@@ -13,6 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Pt } from './pcbGeometry';
+import { negotiateRoutes, type NegotiateNet } from './pcbNegotiate';
 
 const FREE = 0;
 const CONFLICT = -1;
@@ -71,13 +72,15 @@ export interface RouterOptions {
 }
 
 /**
- * A keepout that belongs to no net: circular when `radiusMm` is given,
- * rectangular when `widthMm`/`heightMm` are.
+ * A keepout that belongs to no net: circular when `radiusMm` is given (round a
+ * core, as {@link RoutePin} pads are), rectangular when `widthMm`/`heightMm` are.
  */
 export interface RouteObstacle {
   x: number;
   y: number;
   radiusMm?: number;
+  coreXMm?: number;
+  coreYMm?: number;
   widthMm?: number;
   heightMm?: number;
   layer?: 'top' | 'bottom' | 'both';
@@ -127,8 +130,15 @@ export interface RoutePin {
   componentId: string;
   x: number;
   y: number;
-  /** Outer radius of the pad copper. */
+  /** Outer radius of the pad copper, measured from its core. */
   padRadiusMm: number;
+  /**
+   * Half-size of the pad's core: the rectangle its radius is drawn round. A
+   * round pad has none, an oval a line, and a square pad is all core, so its
+   * corners are kept clear of like the rest of it.
+   */
+  coreXMm?: number;
+  coreYMm?: number;
   /** Which layer(s) the pad exists on: 'both' for THT (default), 'top' for SMD. */
   layer?: 'top' | 'bottom' | 'both';
 }
@@ -194,12 +204,14 @@ function claim(grid: Grid, idx: number, net: number): void {
   else if (cur !== net) grid.cells[idx] = CONFLICT;
 }
 
-/** Stamps the keepout disc of a pad across requested layers (default: all layers). */
-function stampDisc(grid: Grid, cx: number, cy: number, r: number, net: number, layer?: number): void {
-  const gx0 = Math.max(0, toGx(grid, cx - r));
-  const gx1 = Math.min(grid.cols - 1, toGx(grid, cx + r));
-  const gy0 = Math.max(0, toGy(grid, cy - r));
-  const gy1 = Math.min(grid.rows - 1, toGy(grid, cy + r));
+/** Stamps the keepout of a pad, `r` round its core, across requested layers (default: all layers). */
+function stampDisc(
+  grid: Grid, cx: number, cy: number, r: number, net: number, layer?: number, coreX = 0, coreY = 0
+): void {
+  const gx0 = Math.max(0, toGx(grid, cx - coreX - r));
+  const gx1 = Math.min(grid.cols - 1, toGx(grid, cx + coreX + r));
+  const gy0 = Math.max(0, toGy(grid, cy - coreY - r));
+  const gy1 = Math.min(grid.rows - 1, toGy(grid, cy + coreY + r));
   const r2 = r * r;
   const stride = grid.cols * grid.rows;
   const layers = layer !== undefined ? [layer] : grid.layerCount === 2 ? [0, 1] : [0];
@@ -209,8 +221,8 @@ function stampDisc(grid: Grid, cx: number, cy: number, r: number, net: number, l
     for (let gy = gy0; gy <= gy1; gy++) {
       const rowOff = lOff + gy * grid.cols;
       for (let gx = gx0; gx <= gx1; gx++) {
-        const dx = cellX(grid, gx) - cx;
-        const dy = cellY(grid, gy) - cy;
+        const dx = Math.max(0, Math.abs(cellX(grid, gx) - cx) - coreX);
+        const dy = Math.max(0, Math.abs(cellY(grid, gy) - cy) - coreY);
         if (dx * dx + dy * dy <= r2) claim(grid, rowOff + gx, net);
       }
     }
@@ -310,7 +322,8 @@ function buildViaMask(
   net: number,
   extraViaRadiusMm: number,
   borderRadiusMm: number,
-  thtPadCells?: number[]
+  thtPadCells?: number[],
+  undrillable?: Uint8Array
 ): Uint8Array {
   const { cols, rows } = grid;
   const stride = cols * rows;
@@ -351,6 +364,10 @@ function buildViaMask(
       const onBorder = x < rBorder || y < rBorder || x >= cols - rBorder || y >= rows - rBorder;
       allowed[y * cols + x] = !onBorder && prefix[hi + 1] - prefix[lo] === 0 ? 1 : 0;
     }
+  }
+
+  if (undrillable) {
+    for (let c = 0; c < stride; c++) if (undrillable[c]) allowed[c] = 0;
   }
 
   // Same-net through-hole pads already connect both copper layers without
@@ -683,13 +700,14 @@ function buildMst(pins: RoutePin[], links?: Set<string>): [number, number][] {
 }
 
 /**
- * Routes every net for a given net ordering.
+ * The board before any net is routed: edge, obstacles, kept copper and every
+ * pad's keepout, with each pin's start cells.
  */
-function singlePassRoute(
-  pins: RoutePin[],
-  opts: RouterOptions,
-  order: [string, RoutePin[]][]
-): RouteResult {
+function prepareGrid(pins: RoutePin[], opts: RouterOptions): {
+  grid: Grid;
+  netIndex: Map<string, number>;
+  padCells: Map<string, number[]>;
+} {
   const grid = makeGrid(opts);
   stampBoardEdge(grid, opts);
 
@@ -701,21 +719,13 @@ function singlePassRoute(
   const keepout = opts.clearanceMm + halfTrace;
   const stride = grid.cols * grid.rows;
 
-  const viaPad = opts.viaPadMm ?? DEFAULT_VIA_PAD_MM;
-  const viaDrill = opts.viaDrillMm ?? DEFAULT_VIA_DRILL_MM;
-  const rViaKeepout =
-    opts.layers === 2
-      ? viaKeepoutRadiusMm(viaPad, opts.clearanceMm, opts.traceWidthMm)
-      : undefined;
-  const viaCost = opts.viaCost ?? 18;
-
   // Netless keepouts first
   for (const ob of opts.obstacles ?? []) {
     const targetLayer = ob.layer === 'top' ? 0 : ob.layer === 'bottom' ? 1 : undefined;
     if (ob.widthMm !== undefined && ob.heightMm !== undefined) {
       stampRect(grid, ob.x, ob.y, ob.widthMm + keepout * 2, ob.heightMm + keepout * 2, CONFLICT, targetLayer);
     } else {
-      stampDisc(grid, ob.x, ob.y, (ob.radiusMm ?? 0) + keepout, CONFLICT, targetLayer);
+      stampDisc(grid, ob.x, ob.y, (ob.radiusMm ?? 0) + keepout, CONFLICT, targetLayer, ob.coreXMm, ob.coreYMm);
     }
   }
 
@@ -739,17 +749,21 @@ function singlePassRoute(
   // Stamp every pad's keepout before routing anything.
   for (const pin of pins) {
     const targetLayer = pin.layer === 'top' ? 0 : pin.layer === 'bottom' ? 1 : undefined;
-    stampDisc(grid, pin.x, pin.y, pin.padRadiusMm + keepout, netIndex.get(pin.netId)!, targetLayer);
+    stampDisc(
+      grid, pin.x, pin.y, pin.padRadiusMm + keepout, netIndex.get(pin.netId)!, targetLayer, pin.coreXMm, pin.coreYMm
+    );
   }
 
   // Map each pin to its legal start/goal cells on the grid
   const padCells = new Map<string, number[]>();
   for (const pin of pins) {
     const net = netIndex.get(pin.netId)!;
-    const gx0 = Math.max(0, toGx(grid, pin.x - pin.padRadiusMm));
-    const gx1 = Math.min(grid.cols - 1, toGx(grid, pin.x + pin.padRadiusMm));
-    const gy0 = Math.max(0, toGy(grid, pin.y - pin.padRadiusMm));
-    const gy1 = Math.min(grid.rows - 1, toGy(grid, pin.y + pin.padRadiusMm));
+    const coreX = pin.coreXMm ?? 0;
+    const coreY = pin.coreYMm ?? 0;
+    const gx0 = Math.max(0, toGx(grid, pin.x - coreX - pin.padRadiusMm));
+    const gx1 = Math.min(grid.cols - 1, toGx(grid, pin.x + coreX + pin.padRadiusMm));
+    const gy0 = Math.max(0, toGy(grid, pin.y - coreY - pin.padRadiusMm));
+    const gy1 = Math.min(grid.rows - 1, toGy(grid, pin.y + coreY + pin.padRadiusMm));
     const r2 = pin.padRadiusMm * pin.padRadiusMm;
 
     const targetLayers = pin.layer === 'top' ? [0] : pin.layer === 'bottom' ? [1] : grid.layerCount === 2 ? [0, 1] : [0];
@@ -759,8 +773,8 @@ function singlePassRoute(
       for (let gy = gy0; gy <= gy1; gy++) {
         const rowOff = lOff + gy * grid.cols;
         for (let gx = gx0; gx <= gx1; gx++) {
-          const dx = cellX(grid, gx) - pin.x;
-          const dy = cellY(grid, gy) - pin.y;
+          const dx = Math.max(0, Math.abs(cellX(grid, gx) - pin.x) - coreX);
+          const dy = Math.max(0, Math.abs(cellY(grid, gy) - pin.y) - coreY);
           if (dx * dx + dy * dy <= r2) {
             const cur = grid.cells[rowOff + gx];
             // Never erase hard obstacles (board edge, frozen pads, keepTraces)
@@ -786,16 +800,41 @@ function singlePassRoute(
     padCells.set(pin.key, indices);
   }
 
+  return { grid, netIndex, padCells };
+}
+
+/**
+ * Routes every net for a given net ordering.
+ */
+function singlePassRoute(
+  pins: RoutePin[],
+  opts: RouterOptions,
+  order: [string, RoutePin[]][]
+): RouteResult {
+  const { grid, netIndex, padCells } = prepareGrid(pins, opts);
+
+  const halfTrace = opts.traceWidthMm / 2;
+  const keepout = opts.clearanceMm + halfTrace;
+  const stride = grid.cols * grid.rows;
+
+  const viaPad = opts.viaPadMm ?? DEFAULT_VIA_PAD_MM;
+  const viaDrill = opts.viaDrillMm ?? DEFAULT_VIA_DRILL_MM;
+  const rViaKeepout =
+    opts.layers === 2
+      ? viaKeepoutRadiusMm(viaPad, opts.clearanceMm, opts.traceWidthMm)
+      : undefined;
+  const viaCost = opts.viaCost ?? 18;
+
   // A through-hole pin already joins both faces, so a path that changes layer
   // on top of one needs no via — drilling one there would only put a second
   // hole through a pad that is about to be soldered.
-  const thtPadsByNet = new Map<number, { x: number; y: number; r: number }[]>();
+  const thtPadsByNet = new Map<number, { x: number; y: number; r: number; coreX: number; coreY: number }[]>();
   const thtCellsByNet = new Map<number, number[]>();
   for (const pin of pins) {
     if (pin.layer === 'top' || pin.layer === 'bottom') continue;
     const net = netIndex.get(pin.netId)!;
     if (!thtPadsByNet.has(net)) thtPadsByNet.set(net, []);
-    thtPadsByNet.get(net)!.push({ x: pin.x, y: pin.y, r: pin.padRadiusMm });
+    thtPadsByNet.get(net)!.push({ x: pin.x, y: pin.y, r: pin.padRadiusMm, coreX: pin.coreXMm ?? 0, coreY: pin.coreYMm ?? 0 });
     const gx = Math.max(0, Math.min(grid.cols - 1, toGx(grid, pin.x)));
     const gy = Math.max(0, Math.min(grid.rows - 1, toGy(grid, pin.y)));
     if (!thtCellsByNet.has(net)) thtCellsByNet.set(net, []);
@@ -803,8 +842,27 @@ function singlePassRoute(
   }
   const transitionIsPin = (net: number, x: number, y: number): boolean =>
     (thtPadsByNet.get(net) ?? []).some(
-      p => (x - p.x) ** 2 + (y - p.y) ** 2 <= p.r * p.r
+      p => Math.max(0, Math.abs(x - p.x) - p.coreX) ** 2 + Math.max(0, Math.abs(y - p.y) - p.coreY) ** 2 <= p.r * p.r
     );
+
+  // No hole through a surface pad, its own net's included: the part sits flat
+  // on it, and the via is a wire soldered in by hand.
+  const flatPads = new Uint8Array(rViaKeepout !== undefined ? stride : 0);
+  if (rViaKeepout !== undefined) {
+    for (const pin of pins) {
+      if (pin.layer !== 'top' && pin.layer !== 'bottom') continue;
+      const coreX = pin.coreXMm ?? 0;
+      const coreY = pin.coreYMm ?? 0;
+      const reach = pin.padRadiusMm + viaDrill / 2;
+      for (let gy = Math.max(0, toGy(grid, pin.y - coreY - reach)); gy <= Math.min(grid.rows - 1, toGy(grid, pin.y + coreY + reach)); gy++) {
+        for (let gx = Math.max(0, toGx(grid, pin.x - coreX - reach)); gx <= Math.min(grid.cols - 1, toGx(grid, pin.x + coreX + reach)); gx++) {
+          const dx = Math.max(0, Math.abs(cellX(grid, gx) - pin.x) - coreX);
+          const dy = Math.max(0, Math.abs(cellY(grid, gy) - pin.y) - coreY);
+          if (dx * dx + dy * dy < reach * reach) flatPads[gy * grid.cols + gx] = 1;
+        }
+      }
+    }
+  }
 
   const traces: RoutedTrace[] = [];
   const vias: RouteVia[] = [];
@@ -843,7 +901,7 @@ function singlePassRoute(
       const extraViaR = Math.max(0, viaPad / 2 - halfTrace);
       const viaMask =
         rViaKeepout !== undefined
-          ? buildViaMask(grid, net, extraViaR, viaPad / 2 + opts.edgeClearanceMm, thtCellsByNet.get(net))
+          ? buildViaMask(grid, net, extraViaR, viaPad / 2 + opts.edgeClearanceMm, thtCellsByNet.get(net), flatPads)
           : undefined;
 
       const path = isReachable(grid, startSet, goalSet, net, reachScratch, reachQueue, viaMask)
@@ -947,6 +1005,65 @@ export function requiredConnections(pins: RoutePin[], linkedPairs?: [string, str
   return required;
 }
 
+/**
+ * Routes a single-layer board by negotiation (see `pcbNegotiate`), in the same
+ * grid and to the same clearances as {@link singlePassRoute}.
+ */
+function negotiatedRoute(pins: RoutePin[], opts: RouterOptions, deadline: number): RouteResult {
+  const { grid, netIndex, padCells } = prepareGrid(pins, opts);
+  const byNet = new Map<string, RoutePin[]>();
+  for (const pin of pins) {
+    if (!byNet.has(pin.netId)) byNet.set(pin.netId, []);
+    byNet.get(pin.netId)!.push(pin);
+  }
+  const entries = [...byNet.entries()].filter(([, ps]) => ps.length > 1);
+  const nets: NegotiateNet[] = entries.map(([netId, ps]) => {
+    const at = new Map(ps.map((p, i) => [p.key, i]));
+    const links: [number, number][] = [];
+    for (const [a, b] of opts.linkedPairs ?? []) {
+      if (at.has(a) && at.has(b)) links.push([at.get(a)!, at.get(b)!]);
+    }
+    return { index: netIndex.get(netId)!, pins: ps.map(p => padCells.get(p.key)![0]), links };
+  });
+
+  const { branches, pieces } = negotiateRoutes(grid, nets, {
+    spacingMm: opts.traceWidthMm + opts.clearanceMm,
+    bendPenalty: opts.bendPenalty,
+    deadline,
+  });
+
+  const traces: RoutedTrace[] = [];
+  const unrouted: UnroutedConnection[] = [];
+  entries.forEach(([netId, ps], k) => {
+    for (const b of branches[k]) {
+      const points = simplifyPath(grid, b);
+      if (points.length >= 2) traces.push({ netId, points, widthMm: opts.traceWidthMm, layer: 'top' });
+    }
+    // A net in pieces is short one connection per extra piece. Name the closest
+    // pair of pins across each gap: that is where a wire would go.
+    const joined = [...pieces[k][0]];
+    const apart = pieces[k].slice(1);
+    while (apart.length > 0) {
+      let gap = Infinity, from = 0, to = 0, piece = 0;
+      apart.forEach((pinsOf, i) => {
+        for (const b of pinsOf) for (const a of joined) {
+          const d = Math.hypot(ps[a].x - ps[b].x, ps[a].y - ps[b].y);
+          if (d < gap) { gap = d; from = a; to = b; piece = i; }
+        }
+      });
+      unrouted.push({
+        netId,
+        from: ps[from].key,
+        to: ps[to].key,
+        reason: 'no clear path at this clearance and board size',
+      });
+      joined.push(...apart.splice(piece, 1)[0]);
+    }
+  });
+  const required = requiredConnections(pins, opts.linkedPairs);
+  return { traces, unrouted, completion: required === 0 ? 1 : (required - unrouted.length) / required };
+}
+
 export function routeBoard(pins: RoutePin[], opts: RouterOptions): RouteResult {
   const byNet = new Map<string, RoutePin[]>();
   for (const pin of pins) {
@@ -996,7 +1113,7 @@ export function routeBoard(pins: RoutePin[], opts: RouterOptions): RouteResult {
   const startedAt = Date.now();
   const RIP_UP_PASSES = 4;
   const SHUFFLE_PASSES = 8;
-  const totalPasses = candidateOrders.length + RIP_UP_PASSES + SHUFFLE_PASSES;
+  const totalPasses = candidateOrders.length + 1 + RIP_UP_PASSES + SHUFFLE_PASSES;
 
   let bestResult: RouteResult | null = null;
   let pass = 0;
@@ -1019,6 +1136,22 @@ export function routeBoard(pins: RoutePin[], opts: RouterOptions): RouteResult {
   for (const order of candidateOrders) {
     triedOrders.add(orderKey(order));
     if (!tryOrder(order)) return bestResult!;
+  }
+
+  // No order works: let the nets settle it between themselves. Single layer
+  // only, where there is no via to step round a blocking net with.
+  if (opts.layers !== 2 && budgetMs > 0) {
+    const left = budgetMs - (Date.now() - startedAt);
+    const res = negotiatedRoute(pins, opts, Date.now() + left * 0.75);
+    if (res.completion > bestResult!.completion) bestResult = res;
+    pass++;
+    opts.onProgress?.({
+      pass,
+      totalPasses,
+      completion: bestResult!.completion,
+      elapsedMs: Date.now() - startedAt,
+    });
+    if (bestResult!.completion >= 1 || Date.now() - startedAt >= budgetMs) return bestResult!;
   }
 
   let currentOrder = [...orderShortest];

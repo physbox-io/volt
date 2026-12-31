@@ -312,7 +312,7 @@ describe('non-copper links between pads', () => {
 });
 
 describe('the placement search', () => {
-  const p = presets.heltecLightToFreqHIL;
+  const p = presets.heltecCc1101;
   const run = (placementSearch: boolean) =>
     generatePcbLayout(p.nodes as never, p.edges as never, {
       ...OPTS,
@@ -324,7 +324,8 @@ describe('the placement search', () => {
     // Placement used to be the schematic normalised into the board and then
     // de-overlapped, with connectivity never consulted — so whether a
     // single-layer board routed came down to how the schematic happened to be
-    // drawn. This preset was unroutable for exactly that long.
+    // drawn. This one still leaves a connection open however long it is
+    // given; the search has to move the parts.
     expect(run(false).completion).toBeLessThan(1);
     expect(run(true).completion).toBe(1);
   }, 120_000);
